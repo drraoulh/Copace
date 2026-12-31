@@ -5,7 +5,7 @@ import { Page } from '../../components/Page';
 import { fcfa, ha, kg, plural, todayIso } from '../../core/format';
 import { createNew, nameOf, openForm, openRecord } from '../../data/links';
 import { useRepo, useSession } from '../../data/session';
-import { netKg, plotArea, totalFcfa } from '../../forms';
+import { isLate, netKg, plotArea, totalFcfa } from '../../forms';
 import { Button, Card, isDraft, List, Notice, Row, Section, StatusTag, T } from '../../ui/kit';
 import { C } from '../../ui/theme';
 
@@ -25,6 +25,7 @@ export default function Home() {
   const noContour = plots.filter((p) => !p.data!.contour).length;
   const withPlot = new Set(plots.map((p) => p.parentId));
   const noPlot = producers.filter((p) => !withPlot.has(p.id)).length;
+  const late = repo.list('action').filter((a) => a.data && isLate(a.data)).length;
   const stat = (value: string, label: string) => (
     <View key={label} style={s.stat}><T kind="h2" style={{ color: C.green }}>{value}</T><T kind="muted">{label}</T></View>
   );
@@ -62,6 +63,12 @@ export default function Home() {
             </Card>
           </Section>
         )}
+        <Section title="Autres activités">
+          <List>
+            <Row icon="school-outline" title="Formations" sub={plural(repo.list('training').length, 'séance')} onPress={() => router.push('/formations')} />
+            <Row icon="shield-checkmark-outline" title="Suivi des enfants" sub={late ? `${plural(late, 'action')} en retard` : plural(repo.list('child').length, 'entretien')} onPress={() => router.push('/enfants')} />
+          </List>
+        </Section>
         <Section title="Derniers achats">
           {purchases.length ? <List>{[...purchases].sort((a, b) => String(b.data!.date).localeCompare(String(a.data!.date))).slice(0, 4).map((p) => (
             <Row key={p.id} title={nameOf(repo.get(p.parentId))} sub={fcfa(totalFcfa(p.data!))} right={kg(netKg(p.data!))} onPress={() => openRecord(p)} />

@@ -61,6 +61,8 @@ function Chips({ options, isOn, onPress, multi }: { options: Option[]; isOn: (v:
   );
 }
 
+const toggle = (on: string[], v: string) => (on.includes(v) ? on.filter((x) => x !== v) : [...on, v]);
+
 function Select({ field, values, ctx, set }: Inner) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
@@ -68,26 +70,32 @@ function Select({ field, values, ctx, set }: Inner) {
   const options = optionsOf(field, values, ctx);
   const value = values[field.key];
   if (!options.length) return <T kind="muted">Aucun choix disponible pour le moment.</T>;
+  const multi = field.type === 'multi';
+  const chosen = multi ? ((value as string[]) ?? []) : [];
+  const isOn = (v: string) => (multi ? chosen.includes(v) : v === value);
+  if (multi && options.length <= 12) return <Chips multi options={options} isOn={isOn} onPress={(v) => set(toggle(chosen, v))} />;
   if (options.length <= 6) return <Chips options={options} isOn={(v) => v === value} onPress={(v) => set(v === value && !field.required ? undefined : v)} />;
-  const pick = (v: string | undefined) => { set(v); setOpen(false); setQ(''); };
+  const pick = (v: string) => {
+    if (multi) return set(toggle(chosen, v));
+    set(v); setOpen(false); setQ(''); };
   return (
     <>
       <Pressable style={[inputStyle, s.select]} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={field.label}>
-        <T style={!value && { color: C.muted }}>{options.find((o) => o.value === value)?.label ?? 'Choisir'}</T>
+        <T style={!value && { color: C.muted }}>{multi ? (chosen.length ? `${chosen.length} choisi${chosen.length > 1 ? 's' : ''}` : 'Choisir') : options.find((o) => o.value === value)?.label ?? 'Choisir'}</T>
         <Icon name="chevron-down" size={18} color={C.muted} />
       </Pressable>
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={{ flex: 1, backgroundColor: C.white, paddingTop: insets.top }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16 }}>
             <T kind="h2" style={{ flex: 1 }}>{field.label}</T>
-            <Button kind="plain" title="Fermer" onPress={() => setOpen(false)} />
+            <Button kind="plain" title={multi ? 'Terminé' : 'Fermer'} onPress={() => { setOpen(false); setQ(''); }} />
           </View>
           {options.length > 12 && <TextInput style={[inputStyle, { margin: 16 }]} value={q} onChangeText={setQ} placeholder="Rechercher" accessibilityLabel="Rechercher" placeholderTextColor={C.muted} />}
           <FlatList data={options.filter((o) => norm(o.label).includes(norm(q)))} keyExtractor={(o) => o.value} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
             renderItem={({ item }) => (
-              <Pressable style={s.option} onPress={() => pick(item.value)} accessibilityRole="button">
+              <Pressable style={s.option} onPress={() => pick(item.value)} accessibilityRole={multi ? 'checkbox' : 'button'} accessibilityState={{ checked: isOn(item.value) }} aria-checked={multi ? isOn(item.value) : undefined}>
                 <T style={{ flex: 1 }}>{item.label}</T>
-                {item.value === value && <Icon name="checkmark" color={C.green} />}
+                {isOn(item.value) && <Icon name="checkmark" color={C.green} />}
               </Pressable>
             )} />
         </View>
@@ -189,10 +197,7 @@ function Control(p: Inner) {
     case 'number': return <NumberInput {...p} />;
     case 'date': return <DateInput {...p} />;
     case 'select': return <Select {...p} />;
-    case 'multi': {
-      const on = (value as string[]) ?? [];
-      return <Chips multi options={optionsOf(field, values, ctx)} isOn={(v) => on.includes(v)} onPress={(v) => set(on.includes(v) ? on.filter((x) => x !== v) : [...on, v])} />;
-    }
+    case 'multi': return <Select {...p} />;
     case 'yesno': return <Chips options={[{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }]} isOn={(v) => value === (v === 'oui')} onPress={(v) => set(value === (v === 'oui') && !field.required ? undefined : v === 'oui')} />;
     case 'photo': return <PhotoInput {...p} />;
     case 'gps': return <GpsInput {...p} />;

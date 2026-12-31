@@ -5,7 +5,8 @@ insert into profiles values
   ('00000000-0000-0000-0000-000000000001', 'Agent N', 'agent', '{Ndzana}', true),
   ('00000000-0000-0000-0000-000000000002', 'Agent S', 'agent', '{Soa}', true),
   ('00000000-0000-0000-0000-000000000003', 'Sup N', 'superviseur', '{Ndzana}', true),
-  ('00000000-0000-0000-0000-000000000004', 'Parti', 'agent', '{Ndzana}', false);
+  ('00000000-0000-0000-0000-000000000004', 'Parti', 'agent', '{Ndzana}', false),
+  ('00000000-0000-0000-0000-000000000005', 'Collègue N', 'agent', '{Ndzana}', true);
 
 create function pg_temp.eq(what text, got anyelement, want anyelement) returns void language plpgsql as
 $$ begin if got is distinct from want then raise exception 'ECHEC % : % au lieu de %', what, got, want; end if; raise notice 'ok %', what; end $$;
@@ -41,13 +42,27 @@ select pg_temp.eq('agent ne voit pas l''historique', (select count(*) from recor
 insert into storage.objects values ('photos', 'a0000000-0000-0000-0000-000000000001/x.jpg');
 select pg_temp.eq('photo visible', (select count(*) from storage.objects), 1::bigint);
 
+\set K '''a0000000-0000-0000-0000-000000000004'''
+\set S '''a0000000-0000-0000-0000-000000000005'''
+select pg_temp.eq('enfant', push_record(:K, 'family', :P, '{"nom":"E"}', 0, false) ->> 'ok', 'true');
+select pg_temp.fails('suivi sans enfant', $$select push_record(gen_random_uuid(),'child','a0000000-0000-0000-0000-000000000001','{}',0,false)$$, 'enfant');
+select pg_temp.eq('suivi', push_record(:S, 'child', :P, '{"enfant":"a0000000-0000-0000-0000-000000000004"}', 0, false) ->> 'ok', 'true');
+select pg_temp.eq('formation', push_record(gen_random_uuid(), 'training', null, '{"secteur":"Ndzana"}', 0, false) ->> 'ok', 'true');
+select pg_temp.fails('formation ailleurs', $$select push_record(gen_random_uuid(),'training',null,'{"secteur":"Soa"}',0,false)$$, 'accès');
+select pg_temp.eq('auteur voit le suivi', (select count(*) from records where type = 'child'), 1::bigint);
+set test.uid = '00000000-0000-0000-0000-000000000005';
+select pg_temp.eq('collègue voit la famille', (select count(*) from records where type = 'family'), 1::bigint);
+select pg_temp.eq('mais pas le suivi', (select count(*) from records where type = 'child'), 0::bigint);
+select pg_temp.fails('même en essayant d''écrire', $$select push_record('a0000000-0000-0000-0000-000000000005','child','a0000000-0000-0000-0000-000000000001','{"enfant":"a0000000-0000-0000-0000-000000000004"}',0,false)$$, 'confidentielle');
+
 set test.uid = '00000000-0000-0000-0000-000000000002';
 select pg_temp.eq('autre secteur ne voit rien', (select count(*) from records), 0::bigint);
 select pg_temp.eq('ni les photos', (select count(*) from storage.objects), 0::bigint);
 select pg_temp.fails('ni modifier', $$select push_record('a0000000-0000-0000-0000-000000000001','producer',null,'{"secteur":"Soa","consentement":true}',2,false)$$, 'autre secteur');
 
 set test.uid = '00000000-0000-0000-0000-000000000003';
-select pg_temp.eq('superviseur voit l''historique', (select count(*) from record_history), 4::bigint);
+select pg_temp.eq('superviseur voit l''historique', (select count(*) from record_history), 7::bigint);
+select pg_temp.eq('superviseur voit le suivi', (select count(*) from records where type = 'child'), 1::bigint);
 set test.uid = '00000000-0000-0000-0000-000000000004';
 select pg_temp.eq('compte désactivé ne voit rien', (select count(*) from records), 0::bigint);
 select pg_temp.fails('ni écrire', $$select push_record(gen_random_uuid(),'lot',null,'{}',0,false)$$, 'actif');

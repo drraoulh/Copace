@@ -1,4 +1,4 @@
-import { ageFrom, fcfa, ha, kg, norm, num, todayIso } from '../core/format';
+import { ageFrom, fcfa, ha, isoToFr, kg, norm, num, todayIso } from '../core/format';
 import { overlapRatio, polygonProblem } from '../core/geo';
 import type { LatLng, PolygonValue, RecordType, Values } from '../core/types';
 import { DEPARTMENTS } from './cameroon';
@@ -306,6 +306,119 @@ const lot: Form = {
     ctx.list('lot').some((l) => l.id !== ctx.id && l.data && norm(l.data.code) === norm(v.code)) ? [{ field: 'code', message: 'Ce code existe déjà.' }] : [],
 };
 
+const minors = (ctx: Ctx) => ctx.list('family', ctx.parentId ?? '').filter((f) => { const a = ageFrom(f.data?.dateNaissance); return a !== null && a < 18; });
+const RISKY = opts('Défrichement', 'Abattage d’arbres', 'Brûlage', 'Produits chimiques', 'Machette ou outil tranchant', 'Charges lourdes', 'Chasse avec arme', 'Exploitation forestière', 'Charbon de bois', 'Travail de nuit');
+const some = (key: string) => (v: Values) => Array.isArray(v[key]) && (v[key] as unknown[]).length > 0;
+
+const child: Form = {
+  type: 'child',
+  title: 'Suivi d’un enfant',
+  defaults: (ctx) => ({ date: todayIso(), ...(minors(ctx).length === 1 ? { enfant: minors(ctx)[0].id } : {}) }),
+  sections: [
+    {
+      title: 'Enfant',
+      fields: [
+        { key: 'enfant', label: 'Enfant', type: 'select', required: true, help: 'L’enfant doit d’abord être enregistré dans la famille, avec sa date de naissance.', options: (_, ctx) => minors(ctx).map((f) => ({ value: f.id, label: String(f.data!.nom) })) },
+        { key: 'date', label: 'Date de l’entretien', type: 'date', required: true },
+        { key: 'source', label: 'Qui a répondu ?', type: 'select', required: true, options: opts('L’enfant', 'Un parent', 'Le tuteur', 'Autre') },
+        { key: 'accord', label: 'Un parent ou le tuteur accepte cet entretien', type: 'yesno', required: true },
+      ],
+    },
+    {
+      title: 'École et santé',
+      fields: [
+        { key: 'lireEcrire', label: 'Sait lire et écrire ?', type: 'yesno', required: true },
+        { key: 'scolarise', label: 'Va à l’école ?', type: 'yesno', required: true },
+        { key: 'raisonEcole', label: 'Pourquoi pas ?', type: 'select', required: true, showIf: (v) => v.scolarise === false, options: opts('Trop jeune', 'Coût', 'École trop loin', 'Travail', 'Maladie ou handicap', 'Pas d’acte de naissance', 'Autre') },
+        { key: 'malade', label: 'Souvent malade ?', type: 'yesno', required: true },
+      ],
+    },
+    {
+      title: 'Activités',
+      fields: [
+        { key: 'travaille', label: 'Aide ou travaille à la plantation ?', type: 'yesno', required: true },
+        { key: 'dangers', label: 'Activités dangereuses constatées ou déclarées', type: 'multi', showIf: yes('travaille'), options: RISKY },
+        { key: 'joursSemaine', label: 'Jours par semaine', type: 'number', min: 0, max: 7, showIf: yes('travaille') },
+        { key: 'heuresJour', label: 'Heures par jour', type: 'number', min: 0, max: 24, showIf: yes('travaille') },
+        { key: 'paye', label: 'Est payé ?', type: 'yesno', showIf: yes('travaille') },
+      ],
+    },
+    {
+      title: 'Conclusion',
+      fields: [
+        { key: 'signes', label: 'Points relevés', type: 'computed', compute: (v) => childSigns(v).join(', ') },
+        { key: 'conclusion', label: 'Soupçon de travail des enfants', type: 'select', required: true, options: opts('Aucun signe', 'Soupçon, à vérifier', 'Cas confirmé') },
+        { key: 'observations', label: 'Observations', type: 'longtext' },
+      ],
+    },
+  ],
+  validate: (v) => {
+    const issues = pastDate(v, 'date');
+    if (v.accord === false) issues.push({ field: 'accord', message: 'Sans cet accord, ne faites pas l’entretien.' });
+    return issues;
+  },
+  warn: (v) => (v.conclusion === 'Aucun signe' && childSigns(v).length ? [`Vous avez relevé : ${childSigns(v).join(', ')}. Vérifiez la conclusion « Aucun signe ».`] : []),
+};
+
+const action: Form = {
+  type: 'action',
+  title: 'Action de remédiation',
+  defaults: () => ({ debut: todayIso(), statut: 'En cours' }),
+  sections: [{
+    title: 'Action de remédiation',
+    fields: [
+      { key: 'suivi', label: 'Enfant concerné', type: 'select', required: true, options: (_, ctx) => {
+        const kids = ctx.list('family', ctx.parentId ?? '');
+        return ctx.list('child', ctx.parentId ?? '').filter((c) => c.data).map((c) => ({
+          value: c.id, label: `${kids.find((k) => k.id === c.data!.enfant)?.data?.nom ?? 'Enfant'}, ${isoToFr(c.data!.date)}`,
+        }));
+      } },
+      { key: 'action', label: 'Action', type: 'select', required: true, options: opts('Sensibilisation de la famille', 'Inscription à l’école', 'Fournitures scolaires', 'Acte de naissance', 'Orientation vers un service social', 'Orientation vers un centre de santé', 'Autre') },
+      { key: 'precision', label: 'Précisions', type: 'longtext' },
+      { key: 'debut', label: 'Date de début', type: 'date', required: true },
+      { key: 'cible', label: 'Date prévue de fin', type: 'date', required: true },
+      { key: 'statut', label: 'Statut', type: 'select', required: true, options: opts('Prévue', 'En cours', 'Terminée') },
+      { key: 'fin', label: 'Date réelle de fin', type: 'date', required: true, showIf: (v) => v.statut === 'Terminée' },
+      { key: 'signature', label: 'Signature de confirmation', type: 'signature', required: true, showIf: (v) => v.statut === 'Terminée' },
+    ],
+  }],
+  validate: (v) => {
+    const issues = pastDate(v, 'fin');
+    if (String(v.cible ?? '') < String(v.debut ?? '')) issues.push({ field: 'cible', message: 'La fin prévue doit suivre le début.' });
+    if (v.fin && String(v.fin) < String(v.debut ?? '')) issues.push({ field: 'fin', message: 'La fin doit suivre le début.' });
+    return issues;
+  },
+};
+
+const training: Form = {
+  type: 'training',
+  title: 'Formation',
+  defaults: (ctx) => ({ date: todayIso(), ...(ctx.sectors.length === 1 ? { secteur: ctx.sectors[0] } : {}) }),
+  sections: [{
+    title: 'Formation',
+    fields: [
+      { key: 'theme', label: 'Thème', type: 'select', required: true, options: opts('Techniques agricoles', 'Gestion coopérative', 'Transformation', 'Certification', 'Travail des enfants', 'Environnement', 'Autre') },
+      { key: 'themeAutre', label: 'Lequel ?', type: 'text', required: true, showIf: (v) => v.theme === 'Autre' },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'secteur', label: 'Secteur', type: 'select', required: true, options: (_, ctx) => opts(...ctx.sectors) },
+      { key: 'lieu', label: 'Lieu', type: 'text', required: true },
+      { key: 'formateur', label: 'Formateur ou formatrice', type: 'text', required: true },
+      { key: 'duree', label: 'Durée', type: 'number', unit: 'heures', min: 0.5, max: 80 },
+      { key: 'participants', label: 'Producteurs présents', type: 'multi', required: true, options: (_, ctx) => ctx.list('producer').filter((p) => p.data).map((p) => ({ value: p.id, label: `${p.data!.nom}, ${p.data!.village}` })).sort((a, b) => a.label.localeCompare(b.label, 'fr')) },
+      { key: 'autres', label: 'Autres personnes présentes', type: 'number', integer: true, min: 0, max: 5000 },
+      { key: 'photo', label: 'Photo de la séance', type: 'photo' },
+      { key: 'observations', label: 'Observations', type: 'longtext' },
+    ],
+  }],
+  validate: (v) => pastDate(v, 'date'),
+};
+
+export const childSigns = (v: Values) => [
+  ...(some('dangers')(v) && v.travaille ? (v.dangers as string[]) : []),
+  ...(v.scolarise === false && v.raisonEcole !== 'Trop jeune' ? ['non scolarisé'] : []),
+];
+export const isLate = (v: Values) => v.statut !== 'Terminée' && String(v.cible ?? '9999') < todayIso();
+
 const short = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
 export const receiptNumber = (id: string) => `R-${todayIso().replace(/-/g, '').slice(2)}-${short(id)}`;
 export const netKg = (v: Values) => Math.round((n(v.poidsBrut) - n(v.tare)) * 100) / 100;
@@ -315,5 +428,5 @@ export const yearlyKg = (v: Values) =>
   ((v.moisGrande as string[]) ?? []).length * n(v.frequenceGrande) * n(v.kgGrande) +
   ((v.moisPetite as string[]) ?? []).length * n(v.frequencePetite) * n(v.kgPetite);
 
-export const FORMS: Record<RecordType, Form> = { producer, plot, family, worker, purchase, lot };
+export const FORMS: Record<RecordType, Form> = { producer, plot, family, worker, purchase, lot, child, action, training };
 export type { Ctx };

@@ -10,9 +10,11 @@ export const createNew = (type: RecordType, parentId?: string) => openForm(type,
 export function openRecord(r: Rec) {
   if (r.type === 'producer' && r.data) router.push({ pathname: '/producteur/[id]', params: { id: r.id } });
   else if (r.type === 'lot' && r.data) router.push({ pathname: '/lot/[id]', params: { id: r.id } });
+  else if (r.type === 'purchase' && r.data) router.push({ pathname: '/achat/[id]', params: { id: r.id } });
   else openForm(r.type, r.id, r.parentId);
 }
 export const nameOf = (r: Rec | undefined): string => {
   const v = r?.draft ?? r?.data;
-  return String(v?.nom ?? v?.code ?? v?.recu ?? 'Sans nom');
+  if (r?.type === 'child') return v?.enfant ? nameOf(repo.get(String(v.enfant))) : 'Enfant à choisir';
+  return String(v?.nom ?? v?.action ?? v?.theme ?? v?.code ?? v?.recu ?? 'Sans nom');
 };

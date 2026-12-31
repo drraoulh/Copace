@@ -109,6 +109,12 @@ export class Repo {
     return [...this.recs.values()].some((r) => r.parentId === id && !r.deleted);
   }
 
+  /** Fiches qui en citent une autre : la parcelle ou le lot d'un achat, l'enfant d'un suivi, etc. */
+  usedBy(id: string) {
+    const cites = (v: Values | null) => !!v && Object.values(v).some((x) => x === id || (Array.isArray(x) && x.includes(id)));
+    return [...this.recs.values()].filter((r) => !r.deleted && r.id !== id && (cites(r.data) || cites(r.draft)));
+  }
+
   // --- utilisé par la synchronisation ---
 
   private applyRemote(rec: Rec, r: RemoteCopy) {

@@ -15,7 +15,7 @@ create sequence public.records_seq;
 
 create table public.records (
   id uuid primary key,
-  type text not null check (type in ('producer', 'plot', 'family', 'worker', 'purchase', 'lot')),
+  type text not null check (type in ('producer', 'plot', 'family', 'worker', 'purchase', 'lot', 'child', 'action', 'training')),
   parent_id uuid references public.records (id),
   -- Secteur du producteur ; null pour les lots, visibles par toute l'équipe.
   sector text,
@@ -28,7 +28,7 @@ create table public.records (
   updated_at timestamptz not null default now(),
   -- Change à chaque écriture : permet aux téléphones de ne télécharger que les nouveautés.
   seq bigint not null default nextval('public.records_seq'),
-  check ((type in ('producer', 'lot')) = (parent_id is null)),
+  check ((type in ('producer', 'lot', 'training')) = (parent_id is null)),
   check ((type = 'lot') = (sector is null))
 );
 create index records_seq_idx on public.records (seq);
@@ -61,6 +61,14 @@ $$
   )
 $$;
 
+-- Le suivi des enfants est confidentiel : son auteur et les responsables du secteur seulement.
+create function public.can_see(p_type text, p_sector text, p_author uuid) returns boolean
+language sql stable security definer set search_path = '' as
+$$
+  select public.can_access(p_sector)
+    and (p_type not in ('child', 'action') or p_author = auth.uid() or public.my_role() in ('superviseur', 'admin'))
+$$;
+
 alter table public.sectors enable row level security;
 alter table public.profiles enable row level security;
 alter table public.records enable row level security;
@@ -68,7 +76,7 @@ alter table public.record_history enable row level security;
 
 create policy "équipe lit les secteurs" on public.sectors for select to authenticated using ((select public.my_role()) is not null);
 create policy "chacun lit son profil" on public.profiles for select to authenticated using (id = (select auth.uid()) or (select public.my_role()) = 'admin');
-create policy "lecture par secteur" on public.records for select to authenticated using (public.can_access(sector));
+create policy "lecture par secteur" on public.records for select to authenticated using (public.can_see(type, sector, created_by));
 create policy "historique pour les responsables" on public.record_history for select to authenticated
   using ((select public.my_role()) in ('superviseur', 'admin') and exists (select 1 from public.records r where r.id = record_id));
 
@@ -103,7 +111,16 @@ begin
     raise exception 'Cette fiche appartient à un autre secteur.' using errcode = '42501';
   end if;
 
-  if p_type = 'producer' then
+  if cur.id is not null and not public.can_see(cur.type, cur.sector, cur.created_by) then
+    raise exception 'Cette fiche est confidentielle.' using errcode = '42501';
+  end if;
+
+  if p_type = 'training' then
+    new_sector := p_data ->> 'secteur';
+    if not exists (select 1 from public.sectors where name = new_sector) then
+      raise exception 'Le secteur « % » n''existe pas.', coalesce(new_sector, '');
+    end if;
+  elsif p_type = 'producer' then
     new_sector := p_data ->> 'secteur';
     if not exists (select 1 from public.sectors where name = new_sector) then
       raise exception 'Le secteur « % » n''existe pas.', coalesce(new_sector, '');
@@ -130,6 +147,17 @@ begin
     select 1 from public.records where id::text = p_data ->> 'parcelle' and type = 'plot' and parent_id = p_parent
   ) then
     raise exception 'La parcelle d''origine de cet achat est introuvable.';
+  end if;
+
+  if p_type = 'child' and not p_deleted and not exists (
+    select 1 from public.records where id::text = p_data ->> 'enfant' and type = 'family' and parent_id = p_parent
+  ) then
+    raise exception 'L''enfant de ce suivi est introuvable.';
+  end if;
+  if p_type = 'action' and not p_deleted and not exists (
+    select 1 from public.records where id::text = p_data ->> 'suivi' and type = 'child' and parent_id = p_parent
+  ) then
+    raise exception 'Le suivi de cette action est introuvable.';
   end if;
 
   if cur.id is null then
@@ -171,8 +199,8 @@ $$;
 
 revoke all on public.sectors, public.profiles, public.records, public.record_history from anon, authenticated;
 grant select on public.sectors, public.profiles, public.records, public.record_history to authenticated;
-revoke execute on function public.push_record, public.my_role, public.can_access from public, anon;
-grant execute on function public.push_record, public.my_role, public.can_access to authenticated;
+revoke execute on function public.push_record, public.my_role, public.can_access, public.can_see from public, anon;
+grant execute on function public.push_record, public.my_role, public.can_access, public.can_see to authenticated;
 
 -- Photos : espace privé, un dossier par fiche.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

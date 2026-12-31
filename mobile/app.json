@@ -10,26 +10,68 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.coopacecoop.app",
-      "infoPlist": { "CFBundleDevelopmentRegion": "fr", "ITSAppUsesNonExemptEncryption": false }
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "fr",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.coopacecoop.app",
       "allowBackup": false,
-      "adaptiveIcon": { "backgroundColor": "#FFFFFF", "foregroundImage": "./assets/adaptive-icon.png" }
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      }
     },
-    "web": { "output": "single", "favicon": "./assets/favicon.png" },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
-      ["expo-router", { "asyncRoutes": false }],
-      ["expo-sqlite", { "useSQLCipher": true }],
-      ["expo-secure-store", { "configureAndroidBackup": false }],
-      ["expo-splash-screen", { "backgroundColor": "#FFFFFF", "image": "./assets/adaptive-icon.png", "imageWidth": 200 }],
-      ["expo-location", { "locationWhenInUsePermission": "COOPACE utilise votre position pour localiser les producteurs et tracer les parcelles." }],
-      ["expo-image-picker", {
-        "cameraPermission": "COOPACE utilise l'appareil photo pour les producteurs et leurs pièces d'identité.",
-        "photosPermission": "COOPACE accède à vos photos pour les ajouter aux fiches.",
-        "microphonePermission": false
-      }]
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/adaptive-icon.png",
+          "imageWidth": 200
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "COOPACE utilise votre position pour localiser les producteurs et tracer les parcelles."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "COOPACE utilise l'appareil photo pour les producteurs et leurs pièces d'identité.",
+          "photosPermission": "COOPACE accède à vos photos pour les ajouter aux fiches.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-sharing"
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }

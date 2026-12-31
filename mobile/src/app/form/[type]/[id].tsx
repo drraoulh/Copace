@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldView } from '../../../components/Field';
+import { plural } from '../../../core/format';
 import type { RecordType, Values } from '../../../core/types';
 import { nameOf } from '../../../data/links';
 import { formCtx, useRepo, useSession } from '../../../data/session';
@@ -76,6 +77,7 @@ function Editor() {
       await repo.submit(id, type, parentId, v);
       if (isNew && type === 'producer') router.replace({ pathname: '/producteur/[id]', params: { id } });
       else if (isNew && type === 'lot') router.replace({ pathname: '/lot/[id]', params: { id } });
+      else if (isNew && type === 'purchase') router.replace({ pathname: '/achat/[id]', params: { id } });
       else leave();
     } catch {
       setBusy(false);
@@ -92,14 +94,14 @@ function Editor() {
     leave();
   };
   const remove = async () => {
-    if (repo.hasChildren(id)) return inform('Suppression impossible', 'Supprimez d’abord ses parcelles, membres, ouvriers et achats.');
-    const used = repo.list('purchase').filter((p) => p.data?.lot === id || p.data?.parcelle === id).length;
-    if (used) return inform('Suppression impossible', `Cette fiche est utilisée par ${used} achat(s).`);
+    if (repo.hasChildren(id)) return inform('Suppression impossible', 'Supprimez d’abord les fiches liées à ce producteur : parcelles, famille, ouvriers, achats et suivis.');
+    const used = repo.usedBy(id).length;
+    if (used) return inform('Suppression impossible', `Cette fiche est utilisée dans ${plural(used, 'autre fiche', 'autres fiches')}.`);
     if (!(await confirm('Supprimer cette fiche ?', nameOf(existing), 'Supprimer', true))) return;
     clearTimeout(timer.current);
     unsaved.current = null;
     await repo.remove(id);
-    if (type === 'producer' || type === 'lot') router.dismissTo(type === 'lot' ? '/collecte' : '/producteurs');
+    if (type === 'producer' || type === 'lot' || type === 'purchase') router.dismissTo(type === 'producer' ? '/producteurs' : '/collecte');
     else leave();
   };
 

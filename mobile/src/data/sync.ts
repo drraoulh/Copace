@@ -17,7 +17,7 @@ export interface Remote {
   pull(sinceSeq: number, limit: number): Promise<RemoteRow[]>;
 }
 
-const ORDER: RecordType[] = ['producer', 'plot', 'family', 'worker', 'lot', 'purchase'];
+const ORDER: RecordType[] = ['producer', 'plot', 'family', 'worker', 'lot', 'purchase', 'child', 'action', 'training'];
 const PAGE = 200;
 const CURSOR = 'sync_cursor';
 

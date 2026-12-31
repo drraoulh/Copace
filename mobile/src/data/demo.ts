@@ -26,12 +26,15 @@ export async function seedDemo(repo: Repo) {
     ['Claire Modèle', 'Femme', '1989-01-22', 'Soa', 'Village Trois', 1.2, 96],
     ['Jean Modèle', 'Homme', '1971-11-05', 'Ndzana', 'Village Un', 0, 0],
   ] as const;
+  let kid = '';
+  const present: string[] = [];
   for (const [i, [nom, genre, dateNaissance, secteur, village, size, weight]] of people.entries()) {
     const p = await add('producer', null, {
       nom, genre, dateNaissance, secteur, village, pays: 'Cameroun', region: 'Centre', departement: 'Méfou-et-Afamba', dateCollecte: day(20 - i),
       pieceType: 'Aucune', typeProducteur: 'Membre', cultures: i === 1 ? ['Cacao', 'Banane plantain'] : ['Cacao'], actif: true,
       consentement: true, signataire: 'Le producteur', signature,
     }, i !== 3);
+    present.push(p);
     if (!size) continue;
     const contour = shape(4 + i * 0.01, 12 + i * 0.01, size);
     const plot = await add('plot', p, {
@@ -39,8 +42,13 @@ export async function seedDemo(repo: Repo) {
       surfaceDeclaree: Math.round(contour.areaHa * 11) / 10, statutTerre: 'Propriétaire', documentTerre: 'Attestation coutumière', etatAvant: 'Jachère',
       moisGrande: ['Octobre', 'Novembre', 'Décembre'], frequenceGrande: 2, kgGrande: 90, moisPetite: ['Mai', 'Juin'], frequencePetite: 1, kgPetite: 60,
     });
-    if (i === 0) await add('family', p, { nom: 'Luc Exemple', genre: 'Homme', dateNaissance: '2012-06-01', lien: 'Enfant', scolarise: true });
+    if (i === 0) kid = await add('family', p, { nom: 'Luc Exemple', genre: 'Homme', dateNaissance: '2012-06-01', lien: 'Enfant', scolarise: true });
+    if (i === 0) {
+      const check = await add('child', p, { enfant: kid, date: day(9), source: 'Un parent', accord: true, lireEcrire: true, scolarise: true, malade: false, travaille: true, dangers: ['Charges lourdes'], joursSemaine: 1, heuresJour: 2, paye: false, conclusion: 'Soupçon, à vérifier' });
+      await add('action', p, { suivi: check, action: 'Sensibilisation de la famille', debut: day(8), cible: day(1), statut: 'En cours' });
+    }
     if (i === 1) await add('worker', p, { nom: 'André Exemple', genre: 'Homme', dateNaissance: '1995-02-14', statut: 'Saisonnier', heuresJour: 7, joursMois: 20, equipement: true });
     await add('purchase', p, { date: day(i), parcelle: plot, etat: 'Fèves fraîches', poidsBrut: weight + 2, tare: 2, prix: 1000, prime: 200, paiement: i === 1 ? 'À payer' : 'Espèces', lot }, i !== 0);
   }
+  await add('training', null, { theme: 'Techniques agricoles', date: day(6), secteur: 'Ndzana', lieu: 'Village Un', formateur: 'Formateur Exemple', duree: 3, participants: present.slice(0, 3) });
 }

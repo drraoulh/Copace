@@ -1,6 +1,6 @@
 # COOPACE
 
-Application de terrain de COOPACE COOP-CA : producteurs, parcelles, achats de cacao et lots, avec ou sans réseau.
+Application de terrain de COOPACE COOP-CA : producteurs, parcelles, achats de cacao, lots, formations et suivi des enfants, avec ou sans réseau.
 
 - `mobile/` : application iOS et Android (React Native, Expo).
 - `supabase/` : base de données, droits d'accès et tests.
@@ -30,6 +30,7 @@ Dans Expo Go, la base du téléphone n'est pas chiffrée : n'y mettez pas de vra
 - **Rien ne se perd** : la saisie est sauvegardée en brouillon à chaque réponse. Seules les fiches enregistrées partent au serveur.
 - **Deux agents sur la même fiche** : aucune version n'est écrasée, l'agent choisit dans l'onglet Envoi.
 - **Accès par secteur**, contrôlé par le serveur. L'historique complet des changements est gardé dans `record_history`.
+- **Suivi des enfants confidentiel** : seuls l'auteur, les superviseurs du secteur et les administrateurs y ont accès.
 - **Un achat exige une parcelle** : c'est ce qui rend un lot traçable.
 - Aucun vrai nom, numéro ou position de producteur dans ce dépôt.
 

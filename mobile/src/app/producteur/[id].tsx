@@ -18,6 +18,7 @@ export default function ProducerScreen() {
   const plots = repo.list('plot', id);
   const purchases = repo.list('purchase', id);
   const saved = purchases.filter((p) => p.data);
+  const trainings = repo.list('training').filter((t) => (t.data?.participants as string[] | undefined)?.includes(id));
   const age = ageFrom(v.dateNaissance);
 
   const block = (type: RecordType, title: string, add: string, empty: string, rows: Rec[], line: (r: Rec) => { sub: string; right?: string }) => (
@@ -56,7 +57,16 @@ export default function ProducerScreen() {
         </Section>
       )}
       {block('family', 'Famille', 'Membre', 'Aucun membre enregistré.', repo.list('family', id), (r) => ({ sub: person(r) }))}
+      {repo.list('family', id).some((f) => { const a = ageFrom(f.data?.dateNaissance); return a !== null && a < 18; }) &&
+        block('child', 'Suivi des enfants', 'Suivi', 'Aucun entretien enregistré.', repo.list('child', id), (r) => ({ sub: [isoToFr(val(r).date), val(r).conclusion].filter(Boolean).join(', ') }))}
+      {repo.list('child', id).some((c) => c.data) &&
+        block('action', 'Actions de remédiation', 'Action', 'Aucune action enregistrée.', repo.list('action', id), (r) => ({ sub: `${val(r).statut ?? ''}, prévue le ${isoToFr(val(r).cible)}` }))}
       {block('worker', 'Ouvriers', 'Ouvrier', 'Aucun ouvrier enregistré.', repo.list('worker', id), (r) => ({ sub: person(r) }))}
+      {trainings.length > 0 && (
+        <Section title="Formations suivies">
+          <List>{trainings.map((r) => <Row key={r.id} title={nameOf(r)} sub={isoToFr(r.data!.date)} onPress={() => openRecord(r)} />)}</List>
+        </Section>
+      )}
     </Page>
   );
 }
