@@ -1,0 +1,319 @@
+import { ageFrom, fcfa, ha, kg, norm, num, todayIso } from '../core/format';
+import { overlapRatio, polygonProblem } from '../core/geo';
+import type { LatLng, PolygonValue, RecordType, Values } from '../core/types';
+import { DEPARTMENTS } from './cameroon';
+import { opts, type Ctx, type Field, type Form, type Issue } from './engine';
+
+const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+const yes = (key: string) => (v: Values) => v[key] === true;
+const CULTURES = opts('Cacao', 'Café', 'Maïs', 'Banane plantain', 'Palmier à huile', 'Élevage', 'Autre');
+const MONTHS = opts('Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre');
+const age: Field = {
+  key: 'age', label: 'Âge', type: 'computed',
+  compute: (v) => { const a = ageFrom(v.dateNaissance); return a === null || a < 0 ? '' : `${a} ans`; },
+};
+const pastDate = (v: Values, key: string): Issue[] =>
+  typeof v[key] === 'string' && (v[key] as string) > todayIso() ? [{ field: key, message: 'La date ne peut pas être dans le futur.' }] : [];
+
+/** Deux tracés GPS voisins se touchent souvent un peu : on n'alerte qu'au-dessus de 5 %. */
+const OVERLAP_ALERT = 0.05;
+
+const producer: Form = {
+  type: 'producer',
+  title: 'Producteur',
+  defaults: (ctx) => ({
+    dateCollecte: todayIso(), pays: 'Cameroun', region: 'Centre', actif: true, signataire: 'Le producteur',
+    ...(ctx.sectors.length === 1 ? { secteur: ctx.sectors[0] } : {}),
+  }),
+  sections: [
+    {
+      title: 'Identité',
+      fields: [
+        { key: 'nom', label: 'Nom complet', type: 'text', required: true },
+        { key: 'genre', label: 'Genre', type: 'select', required: true, options: opts('Femme', 'Homme') },
+        { key: 'dateNaissance', label: 'Date de naissance', type: 'date' },
+        age,
+        { key: 'photo', label: 'Photo du producteur', type: 'photo' },
+        { key: 'typeProducteur', label: 'Type de producteur', type: 'select', options: opts('Membre', 'Non-membre', 'Fournisseur agréé') },
+        { key: 'codeExterne', label: 'Code externe', type: 'text', help: 'Par exemple le code du producteur dans KoltiTrace.' },
+        { key: 'situation', label: 'Situation matrimoniale', type: 'select', options: opts('Célibataire', 'Marié(e)', 'Union libre', 'Divorcé(e)', 'Veuf ou veuve') },
+        { key: 'etudes', label: "Niveau d'études", type: 'select', options: opts('Aucun', 'Primaire', 'Secondaire', 'Technique', 'Supérieur') },
+        { key: 'dateCollecte', label: 'Date de collecte', type: 'date', required: true },
+      ],
+    },
+    {
+      title: "Pièce d'identité",
+      fields: [
+        { key: 'pieceType', label: 'Type de pièce', type: 'select', required: true, options: opts('CNI', 'Récépissé', 'Passeport', 'Carte de séjour', 'Acte de naissance', 'Aucune') },
+        { key: 'pieceNumero', label: 'Numéro', type: 'text', showIf: (v) => !!v.pieceType && v.pieceType !== 'Aucune' },
+        { key: 'pieceRecto', label: 'Photo recto', type: 'photo', showIf: (v) => !!v.pieceType && v.pieceType !== 'Aucune' },
+        { key: 'pieceVerso', label: 'Photo verso', type: 'photo', showIf: (v) => !!v.pieceType && v.pieceType !== 'Aucune' },
+      ],
+    },
+    {
+      title: 'Localisation',
+      fields: [
+        { key: 'secteur', label: 'Secteur', type: 'select', required: true, options: (_, ctx) => opts(...ctx.sectors) },
+        { key: 'pays', label: 'Pays', type: 'text', required: true },
+        { key: 'region', label: 'Région', type: 'select', required: true, options: opts(...Object.keys(DEPARTMENTS)) },
+        { key: 'departement', label: 'Département', type: 'select', options: (v) => opts(...(DEPARTMENTS[String(v.region)] ?? [])) },
+        { key: 'arrondissement', label: 'Arrondissement', type: 'text' },
+        { key: 'village', label: 'Village', type: 'text', required: true },
+        { key: 'adresse', label: 'Repère ou adresse', type: 'text' },
+        { key: 'gps', label: 'Position GPS', type: 'gps' },
+        { key: 'vitPlantation', label: 'Vit-il ou elle dans la plantation ?', type: 'yesno' },
+      ],
+    },
+    {
+      title: 'Contact et activité',
+      fields: [
+        { key: 'telephone', label: 'Téléphone (+237)', type: 'phone' },
+        { key: 'smartphone', label: 'A un smartphone ?', type: 'yesno' },
+        { key: 'email', label: 'Email', type: 'text' },
+        { key: 'cultures', label: 'Productions', type: 'multi', required: true, options: CULTURES },
+        { key: 'nbPlantations', label: 'Nombre total de plantations', type: 'number', min: 0, integer: true },
+        { key: 'certifie', label: 'A une certification ?', type: 'yesno' },
+        { key: 'certification', label: 'Laquelle ?', type: 'text', showIf: yes('certifie'), required: true },
+        { key: 'groupe', label: 'Groupe de producteurs', type: 'text' },
+        { key: 'compteBancaire', label: 'Le ménage a un compte bancaire ?', type: 'yesno' },
+        { key: 'mobileMoney', label: 'Utilise le paiement mobile ?', type: 'yesno' },
+        { key: 'actif', label: 'Producteur actif', type: 'yesno' },
+        { key: 'commentaires', label: 'Commentaires', type: 'longtext' },
+      ],
+    },
+    {
+      title: 'Consentement',
+      fields: [
+        { key: 'consentement', label: "Le producteur accepte que COOPACE enregistre et utilise ces informations pour le suivi, l'achat et la traçabilité de sa production", type: 'yesno', required: true },
+        { key: 'signataire', label: 'Qui signe ?', type: 'select', required: true, options: opts('Le producteur', 'Un témoin') },
+        { key: 'temoin', label: 'Nom du témoin', type: 'text', required: true, showIf: (v) => v.signataire === 'Un témoin' },
+        { key: 'signature', label: 'Signature', type: 'signature', required: true },
+      ],
+    },
+  ],
+  validate: (v) => {
+    const issues = pastDate(v, 'dateNaissance');
+    const a = ageFrom(v.dateNaissance);
+    if (a !== null && (a > 110 || (a >= 0 && a < 12))) issues.push({ field: 'dateNaissance', message: `Vérifiez la date : cela donne ${a} ans.` });
+    if (v.consentement === false) issues.push({ field: 'consentement', message: "Sans accord, la fiche ne peut pas être enregistrée. Vous pouvez l'abandonner." });
+    if (v.departement && !DEPARTMENTS[String(v.region)]?.includes(String(v.departement))) issues.push({ field: 'departement', message: 'Ce département ne correspond pas à la région.' });
+    return issues;
+  },
+  warn: (v, ctx) => {
+    const others = ctx.list('producer').filter((p) => p.id !== ctx.id && p.data);
+    const twin = others.find(({ data }) =>
+      (norm(v.pieceNumero) && norm(data!.pieceNumero) === norm(v.pieceNumero)) ||
+      (norm(data!.nom) === norm(v.nom) && norm(data!.village) === norm(v.village)));
+    return twin ? [`${twin.data!.nom} (${twin.data!.village}) existe déjà avec les mêmes informations. C'est peut-être un doublon.`] : [];
+  },
+};
+
+const plot: Form = {
+  type: 'plot',
+  title: 'Parcelle',
+  defaults: () => ({ dateCollecte: todayIso(), produit: 'Cacao' }),
+  sections: [
+    {
+      title: 'Situation et contour',
+      fields: [
+        { key: 'nom', label: 'Nom ou numéro de la parcelle', type: 'text', required: true },
+        { key: 'produit', label: 'Production principale', type: 'select', required: true, options: CULTURES },
+        { key: 'dateCollecte', label: 'Date de collecte', type: 'date', required: true },
+        { key: 'gps', label: 'Position GPS', type: 'gps', required: true },
+        { key: 'contour', label: 'Contour de la parcelle', type: 'polygon', help: 'Marchez autour du champ, ou posez un point à chaque coin.' },
+        { key: 'surfaceDeclaree', label: 'Superficie déclarée', type: 'number', unit: 'ha', min: 0.01, max: 1000 },
+        { key: 'ecart', label: 'Déclarée / mesurée', type: 'computed', compute: (v) => {
+          const c = v.contour as PolygonValue | undefined;
+          if (!c || !n(v.surfaceDeclaree)) return '';
+          const d = Math.round(((n(v.surfaceDeclaree) - c.areaHa) / c.areaHa) * 100);
+          return `${ha(n(v.surfaceDeclaree))} / ${ha(c.areaHa)} (${d > 0 ? '+' : ''}${d} %)`;
+        } },
+      ],
+    },
+    {
+      title: 'Propriété des terres',
+      fields: [
+        { key: 'statutTerre', label: 'Statut de la terre', type: 'select', required: true, options: opts('Propriétaire', 'Locataire', 'Métayer', 'Terre familiale', 'Terre communautaire', 'Autre') },
+        { key: 'proprietaire', label: 'Nom du propriétaire', type: 'text', required: true, showIf: (v) => !!v.statutTerre && v.statutTerre !== 'Propriétaire' },
+        { key: 'documentTerre', label: 'Document foncier', type: 'select', required: true, options: opts('Titre foncier', 'Certificat', 'Attestation coutumière', 'Contrat', 'Aucun') },
+        { key: 'origineTerre', label: 'Origine de la terre', type: 'select', options: opts('Héritage', 'Achat', 'Don', 'Location', 'Défrichement', 'Autre') },
+      ],
+    },
+    {
+      title: 'Culture',
+      fields: [
+        { key: 'variete', label: 'Variété ou clone', type: 'text' },
+        { key: 'anneePlantation', label: 'Année de première plantation', type: 'number', integer: true, min: 1900, max: 2100 },
+        { key: 'etatAvant', label: 'Le terrain avant la plantation', type: 'select', required: true, options: opts('Forêt', 'Jachère', 'Autre culture', 'Ancienne plantation', 'Savane', 'Ne sait pas') },
+        { key: 'nbArbres', label: "Nombre d'arbres", type: 'number', integer: true, min: 0 },
+        { key: 'intercalaire', label: 'Y a-t-il des cultures intercalaires ?', type: 'yesno' },
+        { key: 'intercalaires', label: 'Lesquelles ?', type: 'text', required: true, showIf: yes('intercalaire') },
+        { key: 'remarques', label: 'Remarques', type: 'longtext' },
+      ],
+    },
+    {
+      title: 'Production',
+      fields: [
+        { key: 'moisGrande', label: 'Mois de la grande saison', type: 'multi', options: MONTHS },
+        { key: 'frequenceGrande', label: 'Récoltes par mois, grande saison', type: 'number', min: 0, max: 31 },
+        { key: 'kgGrande', label: 'Production par récolte, grande saison', type: 'number', unit: 'kg', min: 0 },
+        { key: 'moisPetite', label: 'Mois de la petite saison', type: 'multi', options: MONTHS },
+        { key: 'frequencePetite', label: 'Récoltes par mois, petite saison', type: 'number', min: 0, max: 31 },
+        { key: 'kgPetite', label: 'Production par récolte, petite saison', type: 'number', unit: 'kg', min: 0 },
+        { key: 'totalAn', label: 'Production annuelle estimée', type: 'computed', compute: (v) => { const t = yearlyKg(v); return t ? kg(t) : ''; } },
+        { key: 'rendement', label: 'Rendement estimé', type: 'computed', compute: (v) => {
+          const s = plotArea(v);
+          return s && yearlyKg(v) ? `${num(yearlyKg(v) / s, 0)} kg/ha` : '';
+        } },
+      ],
+    },
+  ],
+  validate: (v) => {
+    const issues: Issue[] = [];
+    const contour = v.contour as PolygonValue | undefined;
+    const problem = contour && polygonProblem(contour.points);
+    if (problem) issues.push({ field: 'contour', message: problem });
+    if (n(v.anneePlantation) > new Date().getFullYear()) issues.push({ field: 'anneePlantation', message: "L'année ne peut pas être dans le futur." });
+    const both = ((v.moisGrande as string[]) ?? []).filter((m) => ((v.moisPetite as string[]) ?? []).includes(m));
+    if (both.length) issues.push({ field: 'moisPetite', message: `Déjà dans la grande saison : ${both.join(', ')}.` });
+    return issues;
+  },
+  warn: (v, ctx) => {
+    const out: string[] = [];
+    const contour = v.contour as PolygonValue | undefined;
+    if (!contour) return ["Le contour n'est pas tracé. La parcelle sera enregistrée avec un simple point GPS."];
+    for (const p of ctx.list('plot')) {
+      const other = (p.data?.contour as PolygonValue | undefined)?.points;
+      if (p.id === ctx.id || !other) continue;
+      const r = overlapRatio(contour.points, other as LatLng[]);
+      if (r > OVERLAP_ALERT) out.push(`Cette parcelle recouvre « ${p.data!.nom} » (${Math.round(r * 100)} % de la plus petite des deux).`);
+    }
+    return out;
+  },
+};
+
+const family: Form = {
+  type: 'family',
+  title: 'Membre de la famille',
+  sections: [{
+    title: 'Membre de la famille',
+    fields: [
+      { key: 'nom', label: 'Nom complet', type: 'text', required: true },
+      { key: 'genre', label: 'Genre', type: 'select', required: true, options: opts('Femme', 'Homme') },
+      { key: 'dateNaissance', label: 'Date de naissance', type: 'date', required: true },
+      age,
+      { key: 'lien', label: 'Lien avec le producteur', type: 'select', required: true, options: opts('Conjoint(e)', 'Enfant', 'Parent', 'Frère ou sœur', 'Neveu ou nièce', 'Petit-enfant', 'Autre') },
+      { key: 'scolarise', label: 'Va à l’école ?', type: 'yesno', showIf: (v) => { const a = ageFrom(v.dateNaissance); return a !== null && a < 18; } },
+      { key: 'telephone', label: 'Téléphone (+237)', type: 'phone' },
+    ],
+  }],
+  validate: (v) => pastDate(v, 'dateNaissance'),
+};
+
+const worker: Form = {
+  type: 'worker',
+  title: 'Ouvrier',
+  sections: [
+    {
+      title: 'Identité',
+      fields: [
+        { key: 'nom', label: 'Nom complet', type: 'text', required: true },
+        { key: 'genre', label: 'Genre', type: 'select', required: true, options: opts('Femme', 'Homme') },
+        { key: 'dateNaissance', label: 'Date de naissance', type: 'date', required: true },
+        age,
+        { key: 'telephone', label: 'Téléphone (+237)', type: 'phone' },
+      ],
+    },
+    {
+      title: 'Travail',
+      fields: [
+        { key: 'statut', label: 'Type de travail', type: 'select', options: opts('Permanent', 'Saisonnier', 'Journalier') },
+        { key: 'heuresJour', label: 'Heures de travail par jour', type: 'number', min: 0, max: 24 },
+        { key: 'joursMois', label: 'Jours de travail par mois', type: 'number', min: 0, max: 31 },
+        { key: 'salaire', label: 'Salaire', type: 'number', unit: 'FCFA', min: 0 },
+        { key: 'paiement', label: 'Payé', type: 'select', options: opts('Par jour', 'Par semaine', 'Par mois', 'À la tâche', 'En part de récolte') },
+      ],
+    },
+    {
+      title: 'Conditions',
+      fields: [
+        { key: 'logement', label: 'Logement correct fourni ?', type: 'yesno' },
+        { key: 'eau', label: 'Accès à l’eau potable ?', type: 'yesno' },
+        { key: 'equipement', label: 'Équipement de protection fourni ?', type: 'yesno' },
+        { key: 'soins', label: 'Trousse de premiers soins sur place ?', type: 'yesno' },
+        { key: 'remarques', label: 'Remarques', type: 'longtext' },
+      ],
+    },
+  ],
+  validate: (v) => pastDate(v, 'dateNaissance'),
+  warn: (v) => {
+    const a = ageFrom(v.dateNaissance);
+    return a !== null && a < 18 ? [`Cette personne a ${a} ans. Signalez-le à votre superviseur.`] : [];
+  },
+};
+
+const purchase: Form = {
+  type: 'purchase',
+  title: 'Achat de cacao',
+  defaults: (ctx) => {
+    const plots = ctx.parentId ? ctx.list('plot', ctx.parentId).filter((p) => p.data) : [];
+    return { date: todayIso(), etat: 'Fèves fraîches', recu: receiptNumber(ctx.id), ...(plots.length === 1 ? { parcelle: plots[0].id } : {}) };
+  },
+  sections: [{
+    title: 'Pesée et paiement',
+    fields: [
+      { key: 'recuAffiche', label: 'Reçu n°', type: 'computed', compute: (v) => String(v.recu ?? '') },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'parcelle', label: "Parcelle d'origine", type: 'select', required: true, help: 'La parcelle doit être enregistrée : c’est elle qui rend le cacao traçable.',
+        options: (_, ctx) => ctx.list('plot', ctx.parentId ?? '').filter((p) => p.data).map((p) => ({ value: p.id, label: String(p.data!.nom) })) },
+      { key: 'etat', label: 'État du cacao', type: 'select', required: true, options: opts('Fèves fraîches', 'Fèves sèches') },
+      { key: 'poidsBrut', label: 'Poids brut', type: 'number', unit: 'kg', required: true, min: 0.1, max: 20000 },
+      { key: 'tare', label: 'Tare (sacs, seaux)', type: 'number', unit: 'kg', min: 0 },
+      { key: 'net', label: 'Poids net', type: 'computed', compute: (v) => (n(v.poidsBrut) ? kg(netKg(v)) : '') },
+      { key: 'prix', label: 'Prix par kg', type: 'number', unit: 'FCFA', required: true, min: 1, max: 20000 },
+      { key: 'prime', label: 'Prime par kg', type: 'number', unit: 'FCFA', min: 0, max: 20000 },
+      { key: 'total', label: 'Total à payer', type: 'computed', compute: (v) => (n(v.poidsBrut) && n(v.prix) ? fcfa(totalFcfa(v)) : '') },
+      { key: 'paiement', label: 'Paiement', type: 'select', required: true, options: opts('Espèces', 'Orange Money', 'MTN MoMo', 'Virement', 'À payer') },
+      { key: 'lot', label: 'Lot', type: 'select', help: 'Peut être choisi plus tard.',
+        options: (v, ctx) => ctx.list('lot').filter((l) => l.data && (l.data.statut === 'Ouvert' || l.id === v.lot)).map((l) => ({ value: l.id, label: String(l.data!.code) })) },
+      { key: 'signature', label: 'Signature du producteur', type: 'signature' },
+    ],
+  }],
+  validate: (v) => {
+    const issues = pastDate(v, 'date');
+    if (n(v.tare) >= n(v.poidsBrut) && n(v.poidsBrut)) issues.push({ field: 'tare', message: 'La tare doit être plus petite que le poids brut.' });
+    return issues;
+  },
+};
+
+const lot: Form = {
+  type: 'lot',
+  title: 'Lot',
+  defaults: (ctx) => ({ code: `LOT-${todayIso().replace(/-/g, '').slice(2)}-${short(ctx.id)}`, date: todayIso(), destination: 'Centre de Ndzana', statut: 'Ouvert' }),
+  sections: [{
+    title: 'Lot',
+    fields: [
+      { key: 'code', label: 'Code du lot', type: 'text', required: true },
+      { key: 'date', label: 'Date de création', type: 'date', required: true },
+      { key: 'destination', label: 'Destination', type: 'text', required: true },
+      { key: 'statut', label: 'Statut', type: 'select', required: true, options: opts('Ouvert', 'En route', 'Reçu au centre') },
+      { key: 'transport', label: 'Véhicule ou transporteur', type: 'text' },
+      { key: 'poidsRecu', label: 'Poids reçu au centre', type: 'number', unit: 'kg', min: 0, required: true, showIf: (v) => v.statut === 'Reçu au centre' },
+      { key: 'observations', label: 'Observations', type: 'longtext' },
+    ],
+  }],
+  validate: (v, ctx) =>
+    ctx.list('lot').some((l) => l.id !== ctx.id && l.data && norm(l.data.code) === norm(v.code)) ? [{ field: 'code', message: 'Ce code existe déjà.' }] : [],
+};
+
+const short = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
+export const receiptNumber = (id: string) => `R-${todayIso().replace(/-/g, '').slice(2)}-${short(id)}`;
+export const netKg = (v: Values) => Math.round((n(v.poidsBrut) - n(v.tare)) * 100) / 100;
+export const totalFcfa = (v: Values) => Math.round(netKg(v) * (n(v.prix) + n(v.prime)));
+export const plotArea = (v: Values) => (v.contour as PolygonValue | undefined)?.areaHa ?? n(v.surfaceDeclaree);
+export const yearlyKg = (v: Values) =>
+  ((v.moisGrande as string[]) ?? []).length * n(v.frequenceGrande) * n(v.kgGrande) +
+  ((v.moisPetite as string[]) ?? []).length * n(v.frequencePetite) * n(v.kgPetite);
+
+export const FORMS: Record<RecordType, Form> = { producer, plot, family, worker, purchase, lot };
+export type { Ctx };

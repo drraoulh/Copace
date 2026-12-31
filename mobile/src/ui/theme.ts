@@ -1,0 +1,15 @@
+export const C = {
+  green: '#0A743B',
+  greenDark: '#05331A',
+  greenSoft: '#E4F1E8',
+  yellow: '#FEC00F',
+  yellowSoft: '#FFF4D1',
+  ink: '#14261B',
+  muted: '#566359',
+  line: '#D5DED7',
+  bg: '#F4F7F4',
+  white: '#FFFFFF',
+  red: '#B3261E',
+  redSoft: '#FCE8E6',
+  amber: '#7A5200',
+};
