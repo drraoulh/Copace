@@ -15,10 +15,13 @@ it('tableau : formules neutralisées, guillemets et totaux', () => {
   expect(csv).toContain(';1,5;"Oui";4;12;"Fèves fraîches";50;1000;200;60000\r\n');
 });
 it('carte : une forme par parcelle, fermée, sens correct, poids cumulé', () => {
-  const { features } = JSON.parse(lotGeoJson([line(), line(), line({ plotId: 'b', plot: { gps: { lat: 4, lng: 12 } } })]));
+  const { features } = JSON.parse(lotGeoJson([line(), line(), line({ plotId: 'b', plot: { gps: { lat: 4, lng: 12 }, surfaceDeclaree: 2.5 } })]));
   expect(features).toHaveLength(2);
   expect(features[0].properties.poids_kg).toBe(100);
   expect(features[0].geometry.coordinates[0]).toEqual([[12.001, 4], [12, 4.001], [12, 4], [12.001, 4]]);
+  expect(features[0].properties).toMatchObject({ ProducerCountry: 'CM', ProductionPlace: 'Champ, Le "Haut"; V' });
+  expect(features[0].properties.Area).toBeUndefined();
+  expect(features[1].properties.Area).toBe(2.5);
   expect(features[1].geometry).toEqual({ type: 'Point', coordinates: [12, 4] });
 });
 it('suivi : relève les dangers et prévient si la conclusion les ignore', () => {

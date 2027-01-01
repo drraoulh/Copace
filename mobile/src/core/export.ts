@@ -45,7 +45,12 @@ export function lotGeoJson(lines: LotLine[]) {
       type: 'Feature',
       geometry: ccw ? { type: 'Polygon', coordinates: [[...ccw, ccw[0]].map((p) => [round(p.lng), round(p.lat)])] }
         : gps ? { type: 'Point', coordinates: [round(gps.lng), round(gps.lat)] } : null,
-      properties: { lot, parcelle_id: id, parcelle: plot.nom, producteur_id: producerId, producteur: producer.nom, village: producer.village, produit: plot.produit, surface_ha: surface(plot) ?? null, poids_kg: kg },
+      properties: {
+        // Noms exacts attendus par le système européen (RDUE) ; il ignore les autres. Area : hectares, pour un simple point.
+        ProducerName: producer.nom, ProducerCountry: 'CM', ProductionPlace: [plot.nom, producer.village].filter(Boolean).join(', '),
+        ...(!ccw && typeof surface(plot) === 'number' ? { Area: surface(plot) } : {}),
+        lot, parcelle_id: id, parcelle: plot.nom, producteur_id: producerId, producteur: producer.nom, village: producer.village, produit: plot.produit, surface_ha: surface(plot) ?? null, poids_kg: kg,
+      },
     };
   });
   return JSON.stringify({ type: 'FeatureCollection', features }, null, 2);
