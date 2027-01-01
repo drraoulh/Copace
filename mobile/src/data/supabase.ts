@@ -18,3 +18,11 @@ export const supabase = url && key
       },
     })
   : null;
+
+/** L'ancien mot de passe est vérifié d'abord : un téléphone prêté ne suffit pas pour prendre le compte. */
+export async function changePassword(email: string, old: string, next: string) {
+  const check = await supabase!.auth.signInWithPassword({ email, password: old });
+  if (check.error) throw new Error(check.error.status === 400 ? 'Le mot de passe actuel est incorrect.' : 'Connexion impossible. Vérifiez le réseau.');
+  const { error } = await supabase!.auth.updateUser({ password: next, current_password: old });
+  if (error) throw new Error(error.code === 'same_password' ? 'Choisissez un mot de passe différent de l’ancien.' : error.code === 'weak_password' ? 'Ce mot de passe est trop simple.' : 'Le mot de passe n’a pas pu être changé.');
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { inputStyle } from '../../components/Field';
+import { Password } from '../../components/Password';
 import { Page } from '../../components/Page';
 import { plural } from '../../core/format';
 import type { Rec } from '../../core/types';
@@ -106,6 +107,7 @@ export default function SyncScreen() {
         <Card>
           <T kind="strong">{profile?.name}</T>
           <T kind="muted">{profile?.role}, {profile?.sectors.join(', ') || 'aucun secteur'}</T>
+          {!!profile?.email && !profile.demo && <Password email={profile.email} />}
           <Button title={profile?.demo ? 'Quitter la démonstration' : 'Se déconnecter'} kind="danger" onPress={() => void leave()} />
         </Card>
       </Section>

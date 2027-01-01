@@ -56,15 +56,16 @@ export default function Home() {
         </Section>
         {(noPlot > 0 || noContour > 0 || unpaid.length > 0) && (
           <Section title="À surveiller">
-            <Card>
-              {noPlot > 0 && <T>{plural(noPlot, 'producteur')} sans parcelle : aucun achat possible.</T>}
-              {noContour > 0 && <T>{plural(noContour, 'parcelle')} sans contour GPS.</T>}
-              {unpaid.length > 0 && <T>{plural(unpaid.length, 'achat')} à payer : {fcfa(sum(unpaid.map((p) => totalFcfa(p.data!))))}.</T>}
-            </Card>
+            <List>
+              {unpaid.length > 0 && <Row icon="cash-outline" title={`${plural(unpaid.length, 'achat')} à payer`} sub={fcfa(sum(unpaid.map((p) => totalFcfa(p.data!))))} onPress={() => router.push('/apayer')} />}
+              {noPlot > 0 && <Row icon="alert-circle-outline" title={`${plural(noPlot, 'producteur')} sans parcelle`} sub="Aucun achat possible" onPress={() => router.navigate({ pathname: '/producteurs', params: { filtre: 'sansParcelle' } })} />}
+              {noContour > 0 && <Row icon="map-outline" title={`${plural(noContour, 'parcelle')} sans contour GPS`} onPress={() => router.navigate({ pathname: '/producteurs', params: { filtre: 'sansContour' } })} />}
+            </List>
           </Section>
         )}
         <Section title="Autres activités">
           <List>
+            <Row icon="today-outline" title="Ma journée" sub="Kilos achetés et argent payé" onPress={() => router.push('/journee')} />
             <Row icon="school-outline" title="Formations" sub={plural(repo.list('training').length, 'séance')} onPress={() => router.push('/formations')} />
             <Row icon="shield-checkmark-outline" title="Suivi des enfants" sub={late ? `${plural(late, 'action')} en retard` : plural(repo.list('child').length, 'entretien')} onPress={() => router.push('/enfants')} />
           </List>

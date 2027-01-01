@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Page } from '../../components/Page';
 import { SignatureView } from '../../components/Signature';
@@ -7,7 +8,7 @@ import type { SignatureValue } from '../../core/types';
 import { nameOf, openForm, openRecord } from '../../data/links';
 import { useRepo } from '../../data/session';
 import { shareText } from '../../data/share';
-import { netKg, totalFcfa } from '../../forms';
+import { netKg, PAID_BY, totalFcfa } from '../../forms';
 import { Button, Card, Notice, Row, List, StatusTag, T } from '../../ui/kit';
 import { C } from '../../ui/theme';
 
@@ -15,6 +16,7 @@ export default function Receipt() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const repo = useRepo();
   const rec = repo.get(id);
+  const [paying, setPaying] = useState(false);
   if (!rec?.data || rec.deleted) return <Page><Notice kind="warn">Cet achat n’est plus sur ce téléphone.</Notice></Page>;
   const v = rec.data;
   const producer = repo.get(rec.parentId);
@@ -46,6 +48,13 @@ export default function Receipt() {
         {!!v.signature && <SignatureView value={v.signature as SignatureValue} />}
         <StatusTag rec={rec} />
       </Card>
+      {v.paiement === 'À payer' && !rec.draft && rec.status !== 'conflict' && (paying ? (
+        <Card>
+          <T kind="strong">Comment avez-vous payé {fcfa(totalFcfa(v))} ?</T>
+          {PAID_BY.map((how) => <Button key={how} kind="secondary" title={how} onPress={() => { setPaying(false); void repo.submit(id, 'purchase', rec.parentId, { ...v, paiement: how }); }} />)}
+          <Button kind="plain" title="Annuler" onPress={() => setPaying(false)} />
+        </Card>
+      ) : <Button icon="cash-outline" title="Marquer comme payé" onPress={() => setPaying(true)} />)}
       <Button icon="share-social-outline" title="Partager le reçu" onPress={() => void shareText(text)} />
       <Button kind="secondary" icon="create-outline" title={lot ? 'Modifier' : 'Modifier ou choisir un lot'} onPress={() => openForm('purchase', id, rec.parentId)} />
       <List>

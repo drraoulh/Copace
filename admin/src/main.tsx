@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FORMS } from '@mobile/forms';
-import { get, refresh, resume, signIn, signOut, startDemo, supabase, useApp, type Saved } from './data';
+import { changePassword, get, refresh, resume, signIn, signOut, startDemo, supabase, useApp, type Saved } from './data';
 import logo from './logo.png';
 import { MapPage } from './MapPage';
 import { Children, Dashboard, Detail, Lots, Producers, Purchases, Team, Trainings, type Open } from './pages';
@@ -41,10 +41,24 @@ function Login() {
   );
 }
 
+function MyPassword({ onClose }: { onClose: () => void }) {
+  const [old, setOld] = useState('');
+  const [next, setNext] = useState('');
+  return (
+    <Drawer title="Changer mon mot de passe" onClose={onClose}>
+      <label>Mot de passe actuel <input type="password" autoComplete="current-password" value={old} onChange={(e) => setOld(e.target.value)} /></label>
+      <label>Nouveau mot de passe <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></label>
+      <p className="muted">Au moins 10 caractères.</p>
+      <Action className="primary" disabled={!old || next.length < 10} run={() => changePassword(old, next).then(onClose)}>Changer</Action>
+    </Drawer>
+  );
+}
+
 function App() {
   const app = useApp();
   const hash = useHash();
   const [open, setOpen] = useState<string | null>(null);
+  const [pass, setPass] = useState(false);
   useEffect(() => { void resume(); }, []);
   if (!app.me) return <Login />;
   const pages = Object.entries(PAGES).filter(([, p]) => !p.admin || app.me!.role === 'admin');
@@ -55,7 +69,7 @@ function App() {
       <nav aria-label="Menu principal">
         <img src={logo} alt="COOPACE COOP-CA" width="170" />
         {pages.map(([k, p]) => <a key={k} href={`#${k}`} aria-current={p === page ? 'page' : undefined}>{p.title}</a>)}
-        <div className="me"><strong>{app.me.name}</strong><button onClick={() => void signOut()}>{app.demo ? 'Quitter la démonstration' : 'Se déconnecter'}</button></div>
+        <div className="me"><strong>{app.me.name}</strong>{!app.demo && <button onClick={() => setPass(true)}>Mot de passe</button>}<button onClick={() => void signOut()}>{app.demo ? 'Quitter la démonstration' : 'Se déconnecter'}</button></div>
       </nav>
       <main key={hash}>
         <header className="top"><h1>{page.title}</h1><span className="muted">{app.loadedAt && `Mis à jour à ${app.loadedAt.toLocaleTimeString('fr-FR', { timeStyle: 'short' })}`}</span><button disabled={app.loading} onClick={() => void refresh()}>{app.loading ? 'Chargement…' : 'Actualiser'}</button></header>
@@ -63,6 +77,7 @@ function App() {
         {app.error && <p className="error" role="alert">{app.error}</p>}
         {page.view({ open: (r: Saved) => setOpen(r.id) })}
       </main>
+      {pass && <MyPassword onClose={() => setPass(false)} />}
       {rec && <Drawer title={`${FORMS[rec.type].title} : ${nameOf(rec)}`} onClose={() => setOpen(null)}><Detail key={rec.id} rec={rec} open={(r) => setOpen(r.id)} /></Drawer>}
     </div>
   );

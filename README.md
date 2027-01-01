@@ -36,7 +36,8 @@ Les fiches restent en mémoire : rien n'est enregistré sur l'ordinateur. La car
 
 1. Créer un projet Supabase et appliquer `supabase/migrations/`.
 2. Désactiver l'inscription libre dans Authentication.
-3. Créer le premier compte dans Authentication, puis le nommer administrateur dans l'éditeur SQL : `update profiles set role = 'admin', active = true where id = '<identifiant du compte>';`. Ensuite, tout se fait dans la page Équipe du site : secteurs, rôles et activation des comptes.
+3. Créer le premier compte dans Authentication, puis le nommer administrateur dans l'éditeur SQL : `update profiles set role = 'admin', active = true where id = '<identifiant du compte>';`. Déployer aussi la fonction `supabase/functions/comptes` (vérification du jeton activée). Ensuite, tout se fait dans la page Équipe du site : secteurs, création des comptes, rôles et nouveaux mots de passe.
+   Avant la mise en service, désactiver les comptes `@coopace.test`.
 4. Copier `mobile/.env.example` en `mobile/.env.local` et y mettre l'adresse et la clé publique. Faire de même avec `admin/.env.example`.
 
 ## Règles importantes

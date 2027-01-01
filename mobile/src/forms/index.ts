@@ -4,6 +4,7 @@ import type { LatLng, PolygonValue, RecordType, Values } from '../core/types';
 import { DEPARTMENTS } from './cameroon';
 import { opts, type Ctx, type Field, type Form, type Issue } from './engine';
 
+export const PAID_BY = ['Espèces', 'Orange Money', 'MTN MoMo', 'Virement'];
 const n = (v: unknown) => (typeof v === 'number' ? v : 0);
 const yes = (key: string) => (v: Values) => v[key] === true;
 const CULTURES = opts('Cacao', 'Café', 'Maïs', 'Banane plantain', 'Palmier à huile', 'Élevage', 'Autre');
@@ -273,7 +274,7 @@ const purchase: Form = {
       { key: 'prix', label: 'Prix par kg', type: 'number', unit: 'FCFA', required: true, min: 1, max: 20000 },
       { key: 'prime', label: 'Prime par kg', type: 'number', unit: 'FCFA', min: 0, max: 20000 },
       { key: 'total', label: 'Total à payer', type: 'computed', compute: (v) => (n(v.poidsBrut) && n(v.prix) ? fcfa(totalFcfa(v)) : '') },
-      { key: 'paiement', label: 'Paiement', type: 'select', required: true, options: opts('Espèces', 'Orange Money', 'MTN MoMo', 'Virement', 'À payer') },
+      { key: 'paiement', label: 'Paiement', type: 'select', required: true, options: opts(...PAID_BY, 'À payer') },
       { key: 'lot', label: 'Lot', type: 'select', help: 'Peut être choisi plus tard.',
         options: (v, ctx) => ctx.list('lot').filter((l) => l.data && (l.data.statut === 'Ouvert' || l.id === v.lot)).map((l) => ({ value: l.id, label: String(l.data!.code) })) },
       { key: 'signature', label: 'Signature du producteur', type: 'signature' },

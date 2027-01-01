@@ -113,6 +113,34 @@ export async function saveMember(m: Member) {
   }
   set({ team: state.team.map((x) => (x.id === m.id ? m : x)) });
 }
+/** 12 caractères faciles à lire : ni 0/o, ni 1/i/l. */
+export function newPassword() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const s = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => abc[b % abc.length]).join('');
+  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+}
+async function accounts(body: object): Promise<string> {
+  const { data, error } = await supabase!.functions.invoke('comptes', { body });
+  if (error) throw new Error('Connexion au serveur impossible. Réessayez.');
+  if (data.error) throw new Error(data.error);
+  return data.id;
+}
+export async function createMember(m: { name: string; email: string; role: Role; sectors: string[] }, password: string) {
+  await running;
+  const id = state.demo ? crypto.randomUUID() : await accounts({ action: 'creer', email: m.email, name: m.name, password });
+  const member: Member = { id, name: m.name.trim(), role: 'agent', sectors: [], active: false };
+  set({ team: [...state.team, member] });
+  await saveMember({ ...member, role: m.role, sectors: m.role === 'admin' ? [] : m.sectors, active: true });
+}
+export const resetPassword = async (id: string, password: string) => { if (!state.demo) await accounts({ action: 'mot-de-passe', id, password }); };
+export async function changePassword(old: string, next: string) {
+  if (state.demo) return;
+  const { data } = await supabase!.auth.getUser();
+  const check = await supabase!.auth.signInWithPassword({ email: data.user?.email ?? '', password: old });
+  if (check.error) throw new Error('Le mot de passe actuel est incorrect.');
+  const { error } = await supabase!.auth.updateUser({ password: next, current_password: old });
+  if (error) throw new Error('Le mot de passe n’a pas pu être changé. Choisissez-en un autre.');
+}
 export async function addSector(name: string) {
   await running;
   const clean = name.trim();

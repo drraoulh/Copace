@@ -110,12 +110,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return running.current;
   }, [profile, loadProfile, remember]);
 
-  // Envoi automatique dès que le réseau revient ou que l'application se rouvre.
+  // Envoi automatique après un enregistrement, quand le réseau revient ou que l'application se rouvre.
   useEffect(() => {
     if (!profile || profile.demo) return;
     const net = NetInfo.addEventListener((s) => { if (s.isConnected) void syncNow(); });
     const app = AppState.addEventListener('change', (s) => { if (s === 'active') void syncNow(); });
-    return () => { net(); app.remove(); };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const saved = repo.subscribe(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (repo.everything().some((r) => r.status === 'pending')) void syncNow(); }, 3000);
+    });
+    return () => { net(); app.remove(); saved(); clearTimeout(timer); };
   }, [profile, syncNow]);
 
   const value = useMemo<Session>(() => ({

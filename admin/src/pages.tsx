@@ -2,14 +2,13 @@ import { useMemo, useState } from 'react';
 import { ageFrom, fcfa, ha, isoToFr, kg, num, plural } from '@mobile/core/format';
 import { lotCsv, lotGeoJson, type LotLine } from '@mobile/core/export';
 import type { Role } from '@mobile/core/types';
-import { isLate, netKg, plotArea, totalFcfa } from '@mobile/forms';
-import { addSector, change, get, list, memberName, saveMember, useApp, type Member, type Saved } from './data';
+import { isLate, netKg, PAID_BY, plotArea, totalFcfa } from '@mobile/forms';
+import { addSector, change, createMember, newPassword, resetPassword, get, list, memberName, saveMember, useApp, type Member, type Saved } from './data';
 import { nameOf, RecordView } from './RecordView';
 import { groupKg, money, overlaps, PERIODS, purchasesIn, s, sectorOf, sum, timeline, unpaid, weight } from './stats';
 import { Action, Bars, Card, Columns, download, Stat, Table, Tag, type Col } from './ui';
 
 export type Open = { open: (r: Saved) => void };
-const PAY = ['Espèces', 'Orange Money', 'MTN MoMo', 'Virement'];
 
 function Filters({ period, setPeriod, sector, setSector }: { period: string; setPeriod: (v: string) => void; sector: string; setSector: (v: string) => void }) {
   const { sectors } = useApp();
@@ -138,6 +137,32 @@ export function Children({ open }: Open) {
 }
 
 const ROLES: [Role, string][] = [['agent', 'Agent'], ['superviseur', 'Superviseur'], ['admin', 'Administrateur']];
+const Credentials = ({ who, password }: { who: string; password: string }) => (
+  <p className="note">Mot de passe de {who} : <code>{password}</code> Notez-le maintenant, il ne sera plus affiché. La personne peut le changer dans l’application.</p>
+);
+function ResetPassword({ member }: { member: Member }) {
+  const [password, setPassword] = useState('');
+  return password ? <Credentials who={member.name} password={password} />
+    : <Action run={async () => { if (!confirm(`Donner un nouveau mot de passe à ${member.name} ? L’ancien ne marchera plus.`)) return; const p = newPassword(); await resetPassword(member.id, p); setPassword(p); }}>Nouveau mot de passe</Action>;
+}
+function NewMember() {
+  const { sectors } = useApp();
+  const empty = { name: '', email: '', role: 'agent' as Role, sectors: [] as string[] };
+  const [m, setM] = useState(empty);
+  const [done, setDone] = useState<{ who: string; password: string } | null>(null);
+  return (
+    <Card title="Créer un compte">
+      <div className="tools">
+        <label>Nom <input value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} /></label>
+        <label>Email <input type="email" value={m.email} onChange={(e) => setM({ ...m, email: e.target.value })} /></label>
+        <label>Rôle <select value={m.role} onChange={(e) => setM({ ...m, role: e.target.value as Role })}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+      </div>
+      {m.role !== 'admin' && <fieldset><legend>Secteurs</legend>{sectors.length ? sectors.map((x) => <label key={x}><input type="checkbox" checked={m.sectors.includes(x)} onChange={() => setM({ ...m, sectors: m.sectors.includes(x) ? m.sectors.filter((y) => y !== x) : [...m.sectors, x] })} /> {x}</label>) : <span className="muted">Ajoutez d’abord un secteur, plus bas.</span>}</fieldset>}
+      <div><Action className="primary" disabled={!m.name.trim() || !/^\S+@\S+\.\S+$/.test(m.email.trim()) || (m.role !== 'admin' && !m.sectors.length)} run={async () => { const password = newPassword(); await createMember(m, password); setDone({ who: m.email.trim(), password }); setM(empty); }}>Créer le compte</Action></div>
+      {done && <Credentials {...done} />}
+    </Card>
+  );
+}
 function MemberCard({ member }: { member: Member }) {
   const { sectors, me } = useApp();
   const [m, setM] = useState(member);
@@ -150,6 +175,7 @@ function MemberCard({ member }: { member: Member }) {
       <label><input type="checkbox" checked={m.active} disabled={self} onChange={(e) => setM({ ...m, active: e.target.checked })} /> Compte actif</label>
       <fieldset><legend>Secteurs</legend>{m.role === 'admin' ? <span className="muted">Accès à tous les secteurs</span> : sectors.map((x) => <label key={x}><input type="checkbox" checked={m.sectors.includes(x)} onChange={() => setM({ ...m, sectors: m.sectors.includes(x) ? m.sectors.filter((y) => y !== x) : [...m.sectors, x] })} /> {x}</label>)}</fieldset>
       {m.active && m.role !== 'admin' && !m.sectors.length && <Tag kind="warn">Sans secteur, ce compte ne voit aucun producteur</Tag>}
+      {m.role !== 'admin' && <ResetPassword member={member} />}
       <Action className="primary" disabled={!dirty || !m.name.trim()} run={() => saveMember({ ...m, name: m.name.trim() }).then(() => setM({ ...m, name: m.name.trim() }))}>Enregistrer</Action>
     </section>
   );
@@ -160,8 +186,8 @@ export function Team() {
   const order = [...team].sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name, 'fr'));
   return (
     <>
-      <p className="note">Un nouveau compte se crée dans Supabase, rubrique Authentication. Il apparaît ensuite ici, inactif : donnez-lui un rôle et des secteurs, puis activez-le.</p>
-      {order.map((m) => <MemberCard key={m.id} member={m} />)}
+      <NewMember />
+      {order.map((m) => <MemberCard key={JSON.stringify(m)} member={m} />)}
       <Card title="Secteurs"><p>{sectors.join(', ') || 'Aucun secteur.'}</p><div className="tools"><input aria-label="Nouveau secteur" placeholder="Nouveau secteur" value={name} onChange={(e) => setName(e.target.value)} /><Action disabled={!name.trim()} run={() => addSector(name).then(() => setName(''))}>Ajouter</Action></div></Card>
     </>
   );
@@ -183,9 +209,9 @@ function LotPanel({ rec }: { rec: Saved }) {
   );
 }
 function PayPanel({ rec }: { rec: Saved }) {
-  const [how, setHow] = useState(PAY[0]);
+  const [how, setHow] = useState(PAID_BY[0]);
   if (rec.data.paiement !== 'À payer') return null;
-  return <div className="tools note"><strong>{fcfa(totalFcfa(rec.data))} à payer</strong><label>Payé en <select value={how} onChange={(e) => setHow(e.target.value)}>{PAY.map((x) => <option key={x}>{x}</option>)}</select></label><Action className="primary" run={() => change(rec, { paiement: how })}>Marquer comme payé</Action></div>;
+  return <div className="tools note"><strong>{fcfa(totalFcfa(rec.data))} à payer</strong><label>Payé en <select value={how} onChange={(e) => setHow(e.target.value)}>{PAID_BY.map((x) => <option key={x}>{x}</option>)}</select></label><Action className="primary" run={() => change(rec, { paiement: how })}>Marquer comme payé</Action></div>;
 }
 export function Detail({ rec, open }: { rec: Saved } & Open) {
   const related = rec.type === 'producer' ? (['plot', 'purchase', 'family', 'worker', 'child', 'action'] as const).map((t) => [t, list(t, rec.id)] as const).filter(([, r]) => r.length)
