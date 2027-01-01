@@ -29,8 +29,9 @@ export const get = (id: unknown) => { const r = repo.get(id as string); return r
 export const memberName = (id: string) => state.team.find((m) => m.id === id)?.name ?? 'Compte inconnu';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export async function refresh() {
-  if (state.loading) return;
+let running: Promise<void> | null = null;
+export const refresh = () => (running ??= load().finally(() => { running = null; }));
+async function load() {
   set({ loading: true, error: '' });
   try {
     if (!state.demo) {
@@ -83,6 +84,7 @@ export async function signOut() {
 
 /** Modifie une fiche. Rien ne change à l'écran tant que le serveur n'a pas accepté. */
 export async function change(rec: Saved, patch: Values) {
+  await running;
   const data = { ...rec.data, ...patch };
   const res = await (state.demo ? demoRemote : supabaseRemote(supabase!)).push({ ...rec, data });
   if (!res.ok) {
@@ -102,7 +104,9 @@ export async function photoUrl(path: string) {
   const { data } = (await supabase?.storage.from('photos').createSignedUrl(path, 300)) ?? { data: null };
   return data?.signedUrl ?? null;
 }
+// Une modification attend la fin du chargement en cours, qui l'effacerait sinon de l'écran.
 export async function saveMember(m: Member) {
+  await running;
   if (!state.demo) {
     const { error } = await supabase!.rpc('save_profile', { p_id: m.id, p_name: m.name, p_role: m.role, p_sectors: m.sectors, p_active: m.active });
     if (error) throw new Error(error.message);
@@ -110,6 +114,7 @@ export async function saveMember(m: Member) {
   set({ team: state.team.map((x) => (x.id === m.id ? m : x)) });
 }
 export async function addSector(name: string) {
+  await running;
   const clean = name.trim();
   if (state.sectors.some((s) => s.toLowerCase() === clean.toLowerCase())) throw new Error('Ce secteur existe déjà.');
   if (!state.demo) {
