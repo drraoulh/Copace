@@ -2,7 +2,7 @@ import { buildPolygon } from '@mobile/core/geo';
 import { todayIso } from '@mobile/core/format';
 import type { RecordType, Values } from '@mobile/core/types';
 import type { Repo } from '@mobile/data/repo';
-import { receiptNumber } from '@mobile/forms';
+import { CRITERIA, receiptNumber } from '@mobile/forms';
 import type { Member } from './data';
 
 export function demoTeam(): { team: Member[]; sectors: string[] } {
@@ -69,6 +69,14 @@ export async function seedAdmin(repo: Repo, sectors: string[], team: Member[]) {
     }
     // Une vente volontairement trop grande pour la parcelle, pour montrer l'alerte.
     if (i === 6) await add('purchase', p, { date: day(2), parcelle: plot, etat: 'Fèves sèches', poidsBrut: 1202, tare: 2, sacs: 20, prix: 2200, prime: 200, paiement: 'À payer', lot: lots[3] });
+    if (i % 2 === 0) {
+      const bad = i === 8 ? ['en1', 'pt2'] : i % 3 === 0 ? ['pt3'] : [];
+      const answers = Object.fromEntries(CRITERIA.flatMap((g) => g.items).filter((c) => !c.bio).flatMap((c) => (bad.includes(c.key) ? [[c.key, 'Non conforme'], [`${c.key}Constat`, 'Constat inventé pour l’exemple.']] : [[c.key, 'Conforme']])));
+      const decided = i % 4 === 0 && i !== 8;
+      const visit = await add('inspection', p, { ...answers, date: day(45 - i), inspecteur: 'Inspecteur Exemple', lien: false, certifications: ['Rainforest Alliance'], parcelles: [plot], avis: i === 8 ? 'Suspendre' : bad.length ? 'Approuver avec corrections' : 'Approuver',
+        ...(decided ? { decision: bad.length ? 'Approuvé avec corrections' : 'Approuvé', decisionDate: day(5), decisionPar: 'Superviseur Exemple' } : {}) });
+      if (bad.length) await add('correction', p, { inspection: visit, point: bad[0], mesure: 'Mesure inventée pour l’exemple.', debut: day(40), cible: day(i === 6 ? 3 : -20), statut: 'En cours' });
+    }
     if (i % 12 === 3) {
       const kid = await add('family', p, { nom: `Enfant ${i}`, genre: 'Femme', dateNaissance: '2013-03-01', lien: 'Enfant', scolarise: i !== 15 });
       const check = await add('child', p, { enfant: kid, date: day(30), source: 'Un parent', accord: true, lireEcrire: true, scolarise: i !== 15, raisonEcole: i === 15 ? 'Coût' : undefined, malade: false, travaille: i === 15, dangers: i === 15 ? ['Charges lourdes'] : undefined, conclusion: i === 15 ? 'Soupçon, à vérifier' : 'Aucun signe' });

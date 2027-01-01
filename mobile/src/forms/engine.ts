@@ -26,6 +26,8 @@ export type Ctx = {
   id: string;
   parentId: string | null;
   sectors: string[];
+  /** Nom de la personne connectée. */
+  user?: string;
   list: (type: RecordType, parentId?: string) => { id: string; data: Values | null }[];
 };
 

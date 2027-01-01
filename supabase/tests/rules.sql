@@ -56,6 +56,18 @@ select pg_temp.eq('auteur voit le suivi', (select count(*) from records where ty
 select pg_temp.eq('avance', push_record('a0000000-0000-0000-0000-000000000006', 'advance', :P, '{"montant":1000}', 0, false) ->> 'ok', 'true');
 select pg_temp.fails('avance sans producteur', $$select push_record(gen_random_uuid(),'advance',null,'{}',0,false)$$, 'introuvable');
 select pg_temp.eq('mouvement de magasin', push_record('a0000000-0000-0000-0000-000000000007', 'stock', null, '{"poids":10}', 0, false) ->> 'ok', 'true');
+\set I '''a0000000-0000-0000-0000-000000000008'''
+select pg_temp.eq('inspection', push_record(:I, 'inspection', :P, '{"avis":"Approuver"}', 0, false) ->> 'ok', 'true');
+select pg_temp.fails('un agent ne décide pas', $$select push_record('a0000000-0000-0000-0000-000000000008','inspection','a0000000-0000-0000-0000-000000000001','{"avis":"Approuver","decision":"Approuvé"}',1,false)$$, 'décision');
+select pg_temp.fails('ni à la création', $$select push_record(gen_random_uuid(),'inspection','a0000000-0000-0000-0000-000000000001','{"decision":"Approuvé"}',0,false)$$, 'décision');
+select pg_temp.fails('correction sans inspection', $$select push_record(gen_random_uuid(),'correction','a0000000-0000-0000-0000-000000000001','{}',0,false)$$, 'inspection');
+select pg_temp.eq('correction', push_record('a0000000-0000-0000-0000-000000000009', 'correction', :P, '{"inspection":"a0000000-0000-0000-0000-000000000008"}', 0, false) ->> 'ok', 'true');
+set test.uid = '00000000-0000-0000-0000-000000000003';
+select pg_temp.eq('le superviseur décide', push_record(:I, 'inspection', :P, '{"avis":"Approuver","decision":"Approuvé"}', 1, false) ->> 'ok', 'true');
+set test.uid = '00000000-0000-0000-0000-000000000001';
+select pg_temp.fails('visite décidée figée pour l''agent', $$select push_record('a0000000-0000-0000-0000-000000000008','inspection','a0000000-0000-0000-0000-000000000001','{"avis":"Suspendre","decision":"Approuvé"}',2,false)$$, 'décision');
+select pg_temp.eq('modifiée hors ligne avant la décision : conflit', push_record(:I, 'inspection', :P, '{"avis":"Suspendre"}', 1, false) ->> 'ok', 'false');
+select pg_temp.eq('renvoi sans changement accepté', push_record(:I, 'inspection', :P, '{"avis":"Approuver","decision":"Approuvé"}', 1, false) ->> 'ok', 'true');
 set test.uid = '00000000-0000-0000-0000-000000000005';
 select pg_temp.eq('collègue voit la famille', (select count(*) from records where type = 'family'), 1::bigint);
 select pg_temp.eq('mais pas le suivi', (select count(*) from records where type = 'child'), 0::bigint);
@@ -67,7 +79,7 @@ select pg_temp.eq('ni les photos', (select count(*) from storage.objects), 0::bi
 select pg_temp.fails('ni modifier', $$select push_record('a0000000-0000-0000-0000-000000000001','producer',null,'{"secteur":"Soa","consentement":true}',2,false)$$, 'autre secteur');
 
 set test.uid = '00000000-0000-0000-0000-000000000003';
-select pg_temp.eq('superviseur voit l''historique', (select count(*) from record_history), 9::bigint);
+select pg_temp.eq('superviseur voit l''historique', (select count(*) from record_history), 12::bigint);
 select pg_temp.eq('superviseur voit le suivi', (select count(*) from records where type = 'child'), 1::bigint);
 set test.uid = '00000000-0000-0000-0000-000000000004';
 select pg_temp.eq('compte désactivé ne voit rien', (select count(*) from records), 0::bigint);

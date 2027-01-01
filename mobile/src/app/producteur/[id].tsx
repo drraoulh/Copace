@@ -6,8 +6,9 @@ import { ageFrom, fcfa, ha, isoToFr, kg } from '../../core/format';
 import type { PhotoValue, Rec, RecordType } from '../../core/types';
 import { createNew, nameOf, openForm, openRecord } from '../../data/links';
 import { useRepo } from '../../data/session';
-import { netKg, owed, plotArea, totalFcfa } from '../../forms';
+import { currentDecision, inspectionResult, isLate, netKg, owed, plotArea, totalFcfa } from '../../forms';
 import { Button, Card, Empty, List, Notice, Row, Section, StatusTag, T } from '../../ui/kit';
+import { C } from '../../ui/theme';
 
 export default function ProducerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,6 +41,7 @@ export default function ProducerScreen() {
             <T kind="h2">{String(v.nom)}</T>
             <T>{[v.genre, age !== null && `${age} ans`, v.typeProducteur].filter(Boolean).join(', ')}</T>
             <T kind="muted">{[v.village, `secteur ${v.secteur}`].join(', ')}</T>
+            {currentDecision(repo.list('inspection', id)) === 'Suspendu' && <T style={{ color: C.red, fontWeight: '600' }}>Suspendu de la certification</T>}
             <StatusTag rec={rec} />
           </View>
         </View>
@@ -62,6 +64,12 @@ export default function ProducerScreen() {
       {block('advance', 'Avances', 'Avance', 'Aucune avance enregistrée.', advances, (r) => ({
         sub: isoToFr(val(r).date), right: val(r).montant ? `${val(r).operation === 'Remboursement' ? '− ' : ''}${fcfa(Number(val(r).montant))}` : undefined,
       }))}
+      {plots.some((p) => p.data) && block('inspection', 'Inspections internes', 'Inspection', 'Aucune visite enregistrée.', repo.list('inspection', id), (r) => {
+        const score = inspectionResult(val(r)).score;
+        return { sub: String(val(r).decision ?? (r.data ? 'Décision en attente' : '')), right: score === null ? undefined : `${score} %` };
+      })}
+      {repo.list('inspection', id).some((i) => i.data && inspectionResult(i.data).bad.length) &&
+        block('correction', 'Actions correctives', 'Correction', 'Aucune action enregistrée.', repo.list('correction', id), (r) => ({ sub: val(r).statut === 'Terminée' ? 'Terminée' : `${isLate(val(r)) ? 'En retard, prévue' : 'Prévue'} le ${isoToFr(val(r).cible)}` }))}
       {block('family', 'Famille', 'Membre', 'Aucun membre enregistré.', repo.list('family', id), (r) => ({ sub: person(r) }))}
       {repo.list('family', id).some((f) => { const a = ageFrom(f.data?.dateNaissance); return a !== null && a < 18; }) &&
         block('child', 'Suivi des enfants', 'Suivi', 'Aucun entretien enregistré.', repo.list('child', id), (r) => ({ sub: [isoToFr(val(r).date), val(r).conclusion].filter(Boolean).join(', ') }))}

@@ -28,7 +28,7 @@ export const useRepo = () => {
   return repo;
 };
 export const formCtx = (id: string, parentId: string | null, profile: Profile): Ctx => ({
-  id, parentId, sectors: profile.sectors, list: (type, parent) => repo.list(type, parent),
+  id, parentId, sectors: profile.sectors, user: profile.name, list: (type, parent) => repo.list(type, parent),
 });
 
 const IDLE: SyncState = { busy: false, lastAt: null, report: null, error: null, expired: false };

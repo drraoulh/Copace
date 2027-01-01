@@ -78,6 +78,7 @@ function Editor() {
       if (isNew && type === 'producer') router.replace({ pathname: '/producteur/[id]', params: { id } });
       else if (isNew && type === 'lot') router.replace({ pathname: '/lot/[id]', params: { id } });
       else if (isNew && type === 'purchase') router.replace({ pathname: '/achat/[id]', params: { id } });
+      else if (isNew && type === 'inspection') router.replace({ pathname: '/inspection/[id]', params: { id } });
       else leave();
     } catch {
       setBusy(false);
@@ -94,14 +95,15 @@ function Editor() {
     leave();
   };
   const remove = async () => {
-    if (repo.hasChildren(id)) return inform('Suppression impossible', 'Supprimez d’abord les fiches liées à ce producteur : parcelles, famille, ouvriers, achats, avances et suivis.');
+    if (repo.hasChildren(id)) return inform('Suppression impossible', 'Supprimez d’abord les fiches liées à ce producteur : parcelles, famille, ouvriers, achats, avances, inspections et suivis.');
     const used = repo.usedBy(id).length;
     if (used) return inform('Suppression impossible', `Cette fiche est utilisée dans ${plural(used, 'autre fiche', 'autres fiches')}.`);
     if (!(await confirm('Supprimer cette fiche ?', nameOf(existing), 'Supprimer', true))) return;
     clearTimeout(timer.current);
     unsaved.current = null;
     await repo.remove(id);
-    if (type === 'producer' || type === 'lot' || type === 'purchase') router.dismissTo(type === 'producer' ? '/producteurs' : '/collecte');
+    if (type === 'inspection') router.dismissTo({ pathname: '/producteur/[id]', params: { id: parentId! } });
+    else if (type === 'producer' || type === 'lot' || type === 'purchase') router.dismissTo(type === 'producer' ? '/producteurs' : '/collecte');
     else leave();
   };
 

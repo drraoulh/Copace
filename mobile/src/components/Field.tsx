@@ -51,7 +51,7 @@ function Chips({ options, isOn, onPress, multi }: { options: Option[]; isOn: (v:
       {options.map((o) => {
         const on = isOn(o.value);
         return (
-          <Pressable key={o.value} onPress={() => onPress(o.value)} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} aria-checked={on} style={[s.chip, on && s.chipOn]}>
+          <Pressable key={o.value} onPress={() => onPress(o.value)} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={o.label} accessibilityState={{ checked: on }} aria-checked={on} style={[s.chip, on && s.chipOn]}>
             {on && <Icon name="checkmark" size={18} color={C.white} />}
             <T style={on && { color: C.white, fontWeight: '600' }}>{o.label}</T>
           </Pressable>

@@ -26,6 +26,7 @@ export default function Home() {
   const withPlot = new Set(plots.map((p) => p.parentId));
   const noPlot = producers.filter((p) => !withPlot.has(p.id)).length;
   const late = repo.list('action').filter((a) => a.data && isLate(a.data)).length;
+  const lateFixes = repo.list('correction').filter((a) => a.data && isLate(a.data)).length;
   const stat = (value: string, label: string) => (
     <View key={label} style={s.stat}><T kind="h2" style={{ color: C.green }}>{value}</T><T kind="muted">{label}</T></View>
   );
@@ -67,6 +68,7 @@ export default function Home() {
           <List>
             <Row icon="today-outline" title="Ma journée" sub="Kilos achetés et argent payé" onPress={() => router.push('/journee')} />
             <Row icon="school-outline" title="Formations" sub={plural(repo.list('training').length, 'séance')} onPress={() => router.push('/formations')} />
+            <Row icon="clipboard-outline" title="Inspections internes" sub={lateFixes ? `${plural(lateFixes, 'correction')} en retard` : 'Visites pour la certification'} onPress={() => router.push('/inspections')} />
             <Row icon="shield-checkmark-outline" title="Suivi des enfants" sub={late ? `${plural(late, 'action')} en retard` : plural(repo.list('child').length, 'entretien')} onPress={() => router.push('/enfants')} />
           </List>
         </Section>

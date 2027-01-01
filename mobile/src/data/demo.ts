@@ -1,7 +1,7 @@
 import { buildPolygon } from '../core/geo';
 import { todayIso } from '../core/format';
 import type { RecordType, Values } from '../core/types';
-import { receiptNumber } from '../forms';
+import { CRITERIA, receiptNumber } from '../forms';
 import type { Repo } from './repo';
 
 export const DEMO_SECTORS = ['Ndzana', 'Edzendouan', 'Soa'];
@@ -46,6 +46,14 @@ export async function seedDemo(repo: Repo) {
     if (i === 0) {
       const check = await add('child', p, { enfant: kid, date: day(9), source: 'Un parent', accord: true, lireEcrire: true, scolarise: true, malade: false, travaille: true, dangers: ['Charges lourdes'], joursSemaine: 1, heuresJour: 2, paye: false, conclusion: 'Soupçon, à vérifier' });
       await add('action', p, { suivi: check, action: 'Sensibilisation de la famille', debut: day(8), cible: day(1), statut: 'En cours' });
+    }
+    if (i < 2) {
+      const all = Object.fromEntries(CRITERIA.flatMap((g) => g.items).filter((c) => !c.bio).map((c) => [c.key, 'Conforme']));
+      const visit = await add('inspection', p, {
+        ...all, date: day(15 + i), inspecteur: 'Inspecteur Exemple', lien: false, certifications: ['Rainforest Alliance'], parcelles: [plot], signature, avis: i ? 'Approuver' : 'Approuver avec corrections',
+        ...(i ? { decision: 'Approuvé', decisionDate: day(10), decisionPar: 'Responsable Exemple' } : { pt3: 'Non conforme', pt3Constat: 'Produits posés dans la cuisine.', so3: 'Non conforme', so3Constat: 'Pas de boîte de premiers secours.' }),
+      });
+      if (!i) await add('correction', p, { inspection: visit, point: 'pt3', mesure: 'Installer une caisse fermée à clé hors de la cuisine.', debut: day(15), cible: day(2), statut: 'En cours' });
     }
     if (i === 1) await add('worker', p, { nom: 'André Exemple', genre: 'Homme', dateNaissance: '1995-02-14', statut: 'Saisonnier', heuresJour: 7, joursMois: 20, equipement: true });
     if (i === 1) await add('advance', p, { operation: 'Avance', date: day(40), nature: 'Engrais', article: 'Engrais exemple', quantite: '2 sacs de 50 kg', montant: 60000, signature });

@@ -50,6 +50,7 @@ Les fiches restent en mémoire : rien n'est enregistré sur l'ordinateur. La car
 - **Avances** : le reste dû est toujours recalculé (avances, moins remboursements, moins retenues sur achats). Il n'est stocké nulle part.
 - **Sacs** : le QR code contient le numéro interne de l'achat et celui du sac, jamais de nom. Un sac = un seul achat.
 - **Magasin** : le stock est la somme des mouvements. Un séchage transforme les fèves fraîches en fèves sèches.
+- **Inspections internes** : la liste des points est dans `mobile/src/core/criteria.ts`, à faire valider par COOPACE et son organisme de certification. Ne jamais réutiliser une clé. Seul un superviseur ou un administrateur décide, et le serveur le contrôle.
 - **Alerte de volume** : réglages `DRY_RATIO`, `MAX_KG_HA` et début de campagne dans `mobile/src/core/calc.ts`, à faire valider par COOPACE.
 - Aucun vrai nom, numéro ou position de producteur dans ce dépôt.
 

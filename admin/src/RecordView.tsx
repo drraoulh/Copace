@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ha, isoToFr, num } from '@mobile/core/format';
 import type { GpsValue, LatLng, PhotoValue, PolygonValue, SignatureValue, Values } from '@mobile/core/types';
+import { criterion } from '@mobile/core/criteria';
 import { FORMS } from '@mobile/forms';
 import { isEmpty, visibleFields, type Field } from '@mobile/forms/engine';
 import { get, history, memberName, photoUrl, useApp, type HistoryEntry, type Saved } from './data';
@@ -10,6 +11,7 @@ import { Action } from './ui';
 export const nameOf = (r: Saved | undefined): string =>
   !r ? 'Fiche introuvable' : r.type === 'child' ? nameOf(get(r.data.enfant))
     : r.type === 'advance' ? [r.data.operation, r.data.article ?? r.data.nature].filter(Boolean).join(', ')
+    : r.type === 'inspection' ? `Visite du ${isoToFr(r.data.date)}` : r.type === 'correction' ? `À corriger : ${criterion(r.data.point)?.label ?? 'point inconnu'}`
     : r.type === 'stock' ? [r.data.operation, r.data.destination ?? r.data.magasin].filter(Boolean).join(', ') : s(r.data.nom ?? r.data.code ?? r.data.recu ?? r.data.action ?? r.data.theme) || 'Sans nom';
 
 export function Shape({ points }: { points: LatLng[] }) {
@@ -31,6 +33,7 @@ function text(f: Field, v: unknown): string {
   if (f.type === 'gps') { const g = v as GpsValue; return `${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}`; }
   if (f.type === 'polygon') return ha((v as PolygonValue).areaHa);
   if (f.type === 'photo' || f.type === 'signature') return 'enregistrée';
+  if (f.key === 'point') return criterion(v)?.label ?? s(v);
   return (Array.isArray(v) ? v : [v]).map((x) => { const r = get(x); return r ? nameOf(r) : s(x); }).join(', ');
 }
 function Value({ f, values }: { f: Field; values: Values }) {
@@ -45,6 +48,7 @@ function Diff({ rec }: { rec: Saved }) {
   const [rows, setRows] = useState<HistoryEntry[] | null>(null);
   if (!rows) return <Action run={async () => setRows(await history(rec))}>Voir l’historique</Action>;
   const fields = FORMS[rec.type].sections.flatMap((x) => x.fields).filter((f) => f.type !== 'computed');
+  if (rec.type === 'inspection') fields.push({ key: 'decision', label: 'Décision', type: 'text' }, { key: 'decisionMotif', label: 'Motif', type: 'text' });
   return (
     <ol className="history">{rows.map((h, i) => {
       const old = rows[i + 1]?.data;

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ageFrom, fcfa, ha, isoToFr, kg, num, plural } from '@mobile/core/format';
+import { ageFrom, fcfa, ha, isoToFr, kg, num, plural, todayIso } from '@mobile/core/format';
 import { bagLabels } from '@mobile/core/labels';
 import { lotCsv, lotGeoJson, type LotLine } from '@mobile/core/export';
 import type { Role } from '@mobile/core/types';
-import { isLate, netKg, lotsToStore, PAID_BY, payFcfa, plotArea, stockOf, totalFcfa } from '@mobile/forms';
+import { campaignStart, currentDecision, DECISIONS, inspectionResult, isLate, latestVisit, withoutFix, netKg, lotsToStore, PAID_BY, payFcfa, plotArea, stockOf, totalFcfa } from '@mobile/forms';
 import { addSector, change, createMember, newPassword, resetPassword, get, list, memberName, saveMember, useApp, type Member, type Saved } from './data';
 import { nameOf, RecordView } from './RecordView';
 import { debts, groupKg, money, overlaps, PERIODS, purchasesIn, s, sectorOf, sum, timeline, tooMuch, toPay, unpaid, weight } from './stats';
@@ -32,7 +32,7 @@ export function Dashboard() {
     return {
       producers, plots, purchases: purchasesIn(period, sector), due: unpaid(purchasesIn('all', sector)), traced: plots.filter((p) => p.data.contour),
       noPlot: producers.filter((p) => !withPlot.has(p.id)).length, clashes: overlaps(plots).length, excess: tooMuch(plots), waiting: sector ? [] : lotsToStore(list('lot'), list('stock')),
-      late: list('action').filter((a) => mine(a) && isLate(a.data)).length, suspect: list('child').filter((c) => mine(c) && c.data.conclusion !== 'Aucun signe').length,
+      late: list('action').filter((a) => mine(a) && isLate(a.data)).length, toDecide: list('inspection').filter((i) => mine(i) && !i.data.decision).length, lateFix: list('correction').filter((c) => mine(c) && isLate(c.data)).length, suspect: list('child').filter((c) => mine(c) && c.data.conclusion !== 'Aucun signe').length,
       loss: sector ? [] : list('lot').filter((l) => typeof l.data.poidsRecu === 'number').filter((l) => { const t = weight(list('purchase').filter((p) => p.data.lot === l.id)); return t > 0 && Math.abs(Number(l.data.poidsRecu) - t) / t > 0.03; }),
     };
   }, [app, period, sector]);
@@ -45,6 +45,8 @@ export function Dashboard() {
     d.clashes && [`${plural(d.clashes, 'recouvrement')} entre parcelles`, 'À vérifier sur le terrain', 'carte'],
     d.plots.length - d.traced.length && [`${plural(d.plots.length - d.traced.length, 'parcelle')} sans contour`, 'Un point GPS seulement', 'carte'],
     d.noPlot && [`${plural(d.noPlot, 'producteur')} sans parcelle`, 'Aucun achat possible', 'producteurs'],
+    d.toDecide && [`${plural(d.toDecide, 'inspection')} à décider`, 'Approuver ou suspendre', 'inspections'],
+    d.lateFix && [`${plural(d.lateFix, 'correction')} en retard`, 'Suites des inspections', 'inspections'],
     d.suspect && [`${plural(d.suspect, 'suivi')} d’enfant à examiner`, 'Soupçon ou cas confirmé', 'enfants'],
     d.late && [`${plural(d.late, 'action')} de remédiation en retard`, 'Date prévue dépassée', 'enfants'],
   ].filter((x): x is string[] => !!x);
@@ -143,6 +145,58 @@ export function Advances({ open }: Open) {
     { title: 'Reste dû (FCFA)', num: true, value: (r) => r.due, cell: (r) => (r.due < 0 ? <Tag kind="bad">{num(r.due, 0)}</Tag> : r.due ? num(r.due, 0) : <Tag kind="good">Soldé</Tag>) },
   ], []);
   return <><div className="stats"><Stat label="Reste à rembourser" value={fcfa(sum(rows.map((r) => Math.max(0, r.due))))} note={plural(rows.filter((r) => r.due > 0).length, 'producteur')} /><Stat label="Total avancé" value={fcfa(sum(rows.map((r) => r.given)))} /></div><Table rows={rows} cols={cols} onOpen={(r) => r.producer && open(r.producer)} file="avances" empty="Aucune avance enregistrée. Elles se saisissent dans l’application mobile." /></>;
+}
+
+type Audited = { id: string; producer: Saved; visit?: Saved; decision: string; open: number };
+export function Inspections({ open }: Open) {
+  const app = useApp();
+  const from = campaignStart();
+  const rows = useMemo<Audited[]>(() => {
+    const visits = Map.groupBy(list('inspection'), (i) => i.parentId!), fixes = Map.groupBy(list('correction'), (c) => c.parentId!);
+    return list('producer').filter((p) => p.data.actif !== false).map((producer) => {
+      const mine = visits.get(producer.id) ?? [], f = fixes.get(producer.id) ?? [], visit = latestVisit(mine);
+      const decision = visit && !visit.data.decision ? 'À décider' : currentDecision(mine) ?? 'Jamais inspecté';
+      return { id: producer.id, producer, visit, decision, open: f.filter((c) => c.data.statut !== 'Terminée').length + (visit ? withoutFix(visit, f).length : 0) };
+    }).sort((a, b) => nameOf(a.producer).localeCompare(nameOf(b.producer), 'fr'));
+  }, [app]);
+  const result = (r: Audited) => (r.visit ? inspectionResult(r.visit.data) : null);
+  const cols = useMemo<Col<Audited>[]>(() => [
+    { title: 'Producteur', value: (r) => nameOf(r.producer) }, { title: 'Secteur', value: (r) => s(r.producer.data.secteur) }, { title: 'Dernière visite', value: (r) => s(r.visit?.data.date), cell: (r) => isoToFr(r.visit?.data.date) },
+    { title: 'Inspecteur', value: (r) => s(r.visit?.data.inspecteur) }, { title: 'Conformité (%)', num: true, value: (r) => result(r)?.score ?? '', cell: (r) => s(result(r)?.score) },
+    { title: 'Points critiques', num: true, value: (r) => result(r)?.critical.length ?? 0, cell: (r) => (result(r)?.critical.length ? <Tag kind="bad">{result(r)!.critical.length}</Tag> : r.visit ? '0' : '') },
+    { title: 'À corriger', num: true, value: (r) => r.open },
+    { title: 'Décision', value: (r) => r.decision, cell: (r) => <Tag kind={r.decision === 'Suspendu' ? 'bad' : r.decision.startsWith('Approuvé') ? 'good' : 'warn'}>{r.decision}</Tag> },
+  ], []);
+  const fixCols = useMemo<Col<Saved>[]>(() => [
+    { title: 'Point à corriger', value: nameOf }, { title: 'Producteur', value: (r) => nameOf(get(r.parentId)) }, { title: 'Secteur', value: sectorOf }, { title: 'Prévue le', value: (r) => s(r.data.cible), cell: (r) => isoToFr(r.data.cible) },
+    { title: 'Statut', value: (r) => (isLate(r.data) ? 'En retard' : s(r.data.statut)), cell: (r) => (isLate(r.data) ? <Tag kind="bad">En retard</Tag> : s(r.data.statut)) },
+  ], [app]);
+  const done = rows.filter((r) => s(r.visit?.data.date) >= from).length, count = (d: string) => rows.filter((r) => r.decision === d).length;
+  return (
+    <>
+      <div className="stats"><Stat label="Inspectés cette campagne" value={num(done, 0)} note={`sur ${plural(rows.length, 'producteur')}`} /><Stat label="À décider" value={num(count('À décider'), 0)} /><Stat label="Approuvés" value={num(count('Approuvé') + count('Approuvé avec corrections'), 0)} /><Stat label="Suspendus" value={num(count('Suspendu'), 0)} /></div>
+      <Card title="Producteurs"><Table rows={rows} cols={cols} onOpen={(r) => open(r.visit ?? r.producer)} file="inspections" empty="Aucun producteur enregistré." /></Card>
+      <Card title="Actions correctives"><Table rows={list('correction')} cols={fixCols} onOpen={open} search={false} file="corrections" empty="Aucune action corrective." /></Card>
+    </>
+  );
+}
+function DecisionPanel({ rec }: { rec: Saved }) {
+  const { me } = useApp();
+  const r = inspectionResult(rec.data);
+  const [choice, setChoice] = useState(s(rec.data.decision ?? (r.critical.length ? 'Suspendu' : r.bad.length ? 'Approuvé avec corrections' : 'Approuvé')));
+  const [why, setWhy] = useState(s(rec.data.decisionMotif));
+  const needsWhy = choice === 'Suspendu' || (r.critical.length > 0 && choice !== 'Suspendu');
+  return (
+    <div className="note">
+      <p><strong>{r.score === null ? 'Aucun point vérifié' : `${r.score} % de conformité`}</strong>, {plural(r.bad.length, 'point')} à corriger{r.critical.length ? `, dont ${r.critical.length} critique${r.critical.length > 1 ? 's' : ''}` : ''}. Avis de l’inspecteur : {s(rec.data.avis).toLowerCase()}.</p>
+      {rec.createdBy === me?.id && <p>Vous avez enregistré cette visite. Il vaut mieux qu’une autre personne décide.</p>}
+      <div className="tools">
+        <label>Décision <select value={choice} onChange={(e) => setChoice(e.target.value)}>{DECISIONS.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label>Motif{needsWhy ? ' (obligatoire)' : ''} <input value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+        <Action className="primary" disabled={needsWhy && !why.trim()} run={() => change(rec, { decision: choice, decisionMotif: why.trim() || undefined, decisionDate: todayIso(), decisionPar: me?.name })}>{rec.data.decision ? 'Changer la décision' : 'Valider la décision'}</Action>
+      </div>
+    </div>
+  );
 }
 
 export function Trainings({ open }: Open) {
@@ -246,15 +300,17 @@ function PayPanel({ rec }: { rec: Saved }) {
   return <div className="tools note"><strong>{fcfa(payFcfa(rec.data))} à payer</strong><label>Payé en <select value={how} onChange={(e) => setHow(e.target.value)}>{PAID_BY.map((x) => <option key={x}>{x}</option>)}</select></label><Action className="primary" run={() => change(rec, { paiement: how })}>Marquer comme payé</Action></div>;
 }
 export function Detail({ rec, open }: { rec: Saved } & Open) {
-  const related = rec.type === 'producer' ? (['plot', 'purchase', 'advance', 'family', 'worker', 'child', 'action'] as const).map((t) => [t, list(t, rec.id)] as const).filter(([, r]) => r.length)
+  const related = rec.type === 'producer' ? (['plot', 'purchase', 'advance', 'inspection', 'correction', 'family', 'worker', 'child', 'action'] as const).map((t) => [t, list(t, rec.id)] as const).filter(([, r]) => r.length)
+    : rec.type === 'inspection' ? [['correction', list('correction', rec.parentId!).filter((c) => c.data.inspection === rec.id)] as const].filter(([, r]) => r.length)
     : rec.type === 'lot' ? [['purchase', lotPurchases(rec.id)] as const, ['stock', list('stock').filter((m) => ((m.data.lots as string[]) ?? []).includes(rec.id))] as const].filter(([, r]) => r.length) : [];
-  const TITLES = { plot: 'Parcelles', purchase: 'Achats', advance: 'Avances', family: 'Famille', worker: 'Ouvriers', child: 'Suivi des enfants', action: 'Actions de remédiation', stock: 'Mouvements de magasin' };
-  const line = (r: Saved) => (r.type === 'advance' ? `${isoToFr(r.data.date)}, ${fcfa(Number(r.data.montant))}` : r.type === 'stock' ? `${isoToFr(r.data.date)}, ${kg(Number(r.data.poids))}` : r.type === 'plot' ? ha(plotArea(r.data)) : r.type === 'purchase' ? `${isoToFr(r.data.date)}, ${kg(netKg(r.data))}${rec.type === 'lot' ? `, ${nameOf(get(r.parentId))}` : ''}` : s(r.data.lien ?? r.data.conclusion ?? r.data.statut));
+  const TITLES = { plot: 'Parcelles', purchase: 'Achats', advance: 'Avances', inspection: 'Inspections internes', correction: 'Actions correctives', family: 'Famille', worker: 'Ouvriers', child: 'Suivi des enfants', action: 'Actions de remédiation', stock: 'Mouvements de magasin' };
+  const line = (r: Saved) => (r.type === 'advance' ? `${isoToFr(r.data.date)}, ${fcfa(Number(r.data.montant))}` : r.type === 'stock' ? `${isoToFr(r.data.date)}, ${kg(Number(r.data.poids))}` : r.type === 'plot' ? ha(plotArea(r.data)) : r.type === 'purchase' ? `${isoToFr(r.data.date)}, ${kg(netKg(r.data))}${rec.type === 'lot' ? `, ${nameOf(get(r.parentId))}` : ''}` : r.type === 'inspection' ? s(r.data.decision ?? 'À décider') : s(r.data.lien ?? r.data.conclusion ?? r.data.statut));
   const parent = get(rec.parentId);
   return (
     <>
       {parent && <p>Producteur : <button className="link" onClick={() => open(parent)}>{nameOf(parent)}</button></p>}
       {rec.type === 'lot' && <LotPanel key={rec.serverVersion} rec={rec} />}
+      {rec.type === 'inspection' && <DecisionPanel key={rec.serverVersion} rec={rec} />}
       {rec.type === 'purchase' && <PayPanel rec={rec} />}
       {rec.type === 'purchase' && !!rec.data.sacs && <div className="tools"><button onClick={() => download(`etiquettes-${s(rec.data.recu)}.html`, bagLabels(rec.id, rec.data, rec.data.lot ? nameOf(get(rec.data.lot)) : ''), 'text/html')}>Étiquettes des sacs à imprimer</button></div>}
       {related.map(([t, rows]) => <details key={t} open={rows.length < 12}><summary>{TITLES[t]} ({rows.length})</summary><ul className="plain">{rows.map((r) => <li key={r.id}><button className="link" onClick={() => open(r)}>{nameOf(r)}</button> <span className="muted">{line(r)}</span></li>)}</ul></details>)}

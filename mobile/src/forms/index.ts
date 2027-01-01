@@ -1,4 +1,5 @@
 import { inStock, netKg, owed, payFcfa, plotArea, plotLimit, soldOn, totalFcfa, yearlyKg } from '../core/calc';
+import { ANSWERS, asked, CRITERIA, currentDecision, inspectionResult, withoutFix } from '../core/criteria';
 import { ageFrom, fcfa, ha, isoToFr, kg, norm, num, todayIso } from '../core/format';
 import { overlapRatio, polygonProblem } from '../core/geo';
 import type { LatLng, PolygonValue, RecordType, Values } from '../core/types';
@@ -298,8 +299,10 @@ const purchase: Form = {
     const plot = ctx.list('plot', ctx.parentId ?? '').find((p) => p.id === v.parcelle)?.data;
     const limit = plot ? plotLimit(plot) : 0;
     const sold = soldOn([...ctx.list('purchase', ctx.parentId ?? '').filter((p) => p.id !== ctx.id), { id: ctx.id, data: v }], String(v.parcelle), String(v.date));
-    return limit && sold > limit
-      ? [`Volume inhabituel : avec cet achat, « ${plot!.nom} » aura vendu l’équivalent de ${kg(Math.round(sold))} de fèves sèches cette campagne. Elle peut en produire environ ${kg(limit)}. Vérifiez que ce cacao vient bien de cette parcelle.`] : [];
+    const out = currentDecision(ctx.list('inspection', ctx.parentId ?? '')) === 'Suspendu'
+      ? ['Ce producteur est suspendu de la certification. Son cacao ne doit pas être mélangé au cacao certifié.'] : [];
+    if (limit && sold > limit) out.push(`Volume inhabituel : avec cet achat, « ${plot!.nom} » aura vendu l’équivalent de ${kg(Math.round(sold))} de fèves sèches cette campagne. Elle peut en produire environ ${kg(limit)}. Vérifiez que ce cacao vient bien de cette parcelle.`);
+    return out;
   },
 };
 
@@ -452,6 +455,12 @@ const child: Form = {
   warn: (v) => (v.conclusion === 'Aucun signe' && childSigns(v).length ? [`Vous avez relevé : ${childSigns(v).join(', ')}. Vérifiez la conclusion « Aucun signe ».`] : []),
 };
 
+const endAfterStart = (v: Values) => {
+  const issues: Issue[] = [];
+  if (String(v.cible ?? '') < String(v.debut ?? '')) issues.push({ field: 'cible', message: 'La fin prévue doit suivre le début.' });
+  if (v.fin && String(v.fin) < String(v.debut ?? '')) issues.push({ field: 'fin', message: 'La fin doit suivre le début.' });
+  return issues;
+};
 const action: Form = {
   type: 'action',
   title: 'Action de remédiation',
@@ -475,9 +484,82 @@ const action: Form = {
     ],
   }],
   validate: (v) => {
-    const issues = pastDate(v, 'fin');
-    if (String(v.cible ?? '') < String(v.debut ?? '')) issues.push({ field: 'cible', message: 'La fin prévue doit suivre le début.' });
-    if (v.fin && String(v.fin) < String(v.debut ?? '')) issues.push({ field: 'fin', message: 'La fin doit suivre le début.' });
+    return [...pastDate(v, 'fin'), ...endAfterStart(v)];
+  },
+};
+
+const inspection: Form = {
+  type: 'inspection',
+  title: 'Inspection interne',
+  defaults: (ctx) => ({ date: todayIso(), inspecteur: ctx.user, parcelles: ctx.list('plot', ctx.parentId ?? '').filter((p) => p.data).map((p) => p.id) }),
+  sections: [
+    {
+      title: 'Visite',
+      fields: [
+        { key: 'decisionVue', label: 'Décision du responsable', type: 'computed', compute: (v) => [v.decision, v.decision && `le ${isoToFr(v.decisionDate)} par ${v.decisionPar}`, v.decisionMotif].filter(Boolean).join(', ') },
+        { key: 'date', label: 'Date de la visite', type: 'date', required: true },
+        { key: 'inspecteur', label: 'Inspecteur ou inspectrice', type: 'text', required: true },
+        { key: 'lien', label: 'A un lien de famille ou d’argent avec le producteur ?', type: 'yesno', required: true },
+        { key: 'certifications', label: 'Pour quelle certification ?', type: 'multi', required: true, options: opts('Rainforest Alliance', 'Fairtrade', 'Bio', 'Programme d’un acheteur', 'Autre') },
+        { key: 'parcelles', label: 'Parcelles visitées', type: 'multi', required: true, options: (_, ctx) => ctx.list('plot', ctx.parentId ?? '').filter((p) => p.data).map((p) => ({ value: p.id, label: String(p.data!.nom) })) },
+        { key: 'gps', label: 'Position pendant la visite', type: 'gps' },
+      ],
+    },
+    ...CRITERIA.map((g) => ({
+      title: g.title,
+      fields: g.items.flatMap((c): Field[] => [
+        { key: c.key, label: c.label, type: 'select', required: true, options: opts(...ANSWERS), showIf: (v) => asked(c, v), help: c.critical ? 'Point critique.' : undefined },
+        { key: `${c.key}Constat`, label: 'Ce que vous avez constaté', type: 'longtext', required: true, showIf: (v) => asked(c, v) && v[c.key] === 'Non conforme' },
+      ]),
+    })),
+    {
+      title: 'Conclusion',
+      fields: [
+        { key: 'resultat', label: 'Conformité', type: 'computed', compute: (v) => { const r = inspectionResult(v); return r.score === null ? '' : `${r.score} %`; } },
+        { key: 'aCorriger', label: 'Points à corriger', type: 'computed', compute: (v) => inspectionResult(v).bad.map((c) => c.label + (c.critical ? ' (critique)' : '')).join('\n') },
+        { key: 'avis', label: 'Votre avis', type: 'select', required: true, options: opts('Approuver', 'Approuver avec corrections', 'Suspendre'), help: 'Le responsable prend la décision finale.' },
+        { key: 'photo', label: 'Photo', type: 'photo' },
+        { key: 'observations', label: 'Observations', type: 'longtext', help: 'Un soupçon de travail d’enfant se note dans le suivi des enfants, qui est confidentiel. Pas ici.' },
+        { key: 'signature', label: 'Signature du producteur', type: 'signature', required: true },
+      ],
+    },
+  ],
+  validate: (v) => {
+    const issues = pastDate(v, 'date'), r = inspectionResult(v);
+    if (r.critical.length && v.avis === 'Approuver') issues.push({ field: 'avis', message: 'Un point critique n’est pas conforme.' });
+    else if (r.bad.length && v.avis === 'Approuver') issues.push({ field: 'avis', message: 'Il reste des points à corriger.' });
+    return issues;
+  },
+  warn: (v) => (v.lien === true ? ['Vous avez un lien avec ce producteur. Une autre personne devrait faire cette inspection.'] : []),
+};
+
+const visits = (ctx: Ctx) => ctx.list('inspection', ctx.parentId ?? '').filter((i) => i.data);
+const correction: Form = {
+  type: 'correction',
+  title: 'Action corrective',
+  defaults: (ctx) => {
+    const fixes = ctx.list('correction', ctx.parentId ?? ''), visit = visits(ctx).find((i) => withoutFix(i, fixes).length);
+    return { debut: todayIso(), statut: 'En cours', ...(visit ? { inspection: visit.id, point: withoutFix(visit, fixes)[0].key } : {}) };
+  },
+  sections: [{
+    title: 'Action corrective',
+    fields: [
+      { key: 'inspection', label: 'Inspection', type: 'select', required: true, options: (_, ctx) => visits(ctx).map((i) => ({ value: i.id, label: `Visite du ${isoToFr(i.data!.date)}` })) },
+      { key: 'point', label: 'Point à corriger', type: 'select', required: true, options: (v, ctx) => inspectionResult(visits(ctx).find((i) => i.id === v.inspection)?.data ?? {}).bad.map((c) => ({ value: c.key, label: c.label })) },
+      { key: 'mesure', label: 'Ce qu’il faut faire', type: 'longtext', required: true },
+      { key: 'responsable', label: 'Qui doit le faire ?', type: 'text' },
+      { key: 'debut', label: 'Date de début', type: 'date', required: true },
+      { key: 'cible', label: 'À finir avant le', type: 'date', required: true },
+      { key: 'statut', label: 'Statut', type: 'select', required: true, options: opts('En cours', 'Terminée') },
+      { key: 'fin', label: 'Vérifiée le', type: 'date', required: true, showIf: (v) => v.statut === 'Terminée' },
+      { key: 'verification', label: 'Comment l’avez-vous vérifié ?', type: 'longtext', required: true, showIf: (v) => v.statut === 'Terminée' },
+      { key: 'preuve', label: 'Photo de la correction', type: 'photo', showIf: (v) => v.statut === 'Terminée' },
+    ],
+  }],
+  validate: (v, ctx) => {
+    const issues = [...pastDate(v, 'fin'), ...endAfterStart(v)];
+    const visit = visits(ctx).find((i) => i.id === v.inspection);
+    if (visit && !inspectionResult(visit.data!).bad.some((c) => c.key === v.point)) issues.push({ field: 'point', message: 'Ce point n’est pas à corriger dans cette visite.' });
     return issues;
   },
 };
@@ -513,6 +595,7 @@ export const isLate = (v: Values) => v.statut !== 'Terminée' && String(v.cible 
 
 const short = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
 export const receiptNumber = (id: string) => `R-${todayIso().replace(/-/g, '').slice(2)}-${short(id)}`;
-export const FORMS: Record<RecordType, Form> = { producer, plot, family, worker, purchase, lot, child, action, training, advance, stock };
+export const FORMS: Record<RecordType, Form> = { producer, plot, family, worker, purchase, lot, child, action, training, advance, stock, inspection, correction };
+export * from '../core/criteria';
 export * from '../core/calc';
 export type { Ctx };
