@@ -6,7 +6,7 @@ import { ageFrom, fcfa, ha, isoToFr, kg } from '../../core/format';
 import type { PhotoValue, Rec, RecordType } from '../../core/types';
 import { createNew, nameOf, openForm, openRecord } from '../../data/links';
 import { useRepo } from '../../data/session';
-import { netKg, plotArea, totalFcfa } from '../../forms';
+import { netKg, owed, plotArea, totalFcfa } from '../../forms';
 import { Button, Card, Empty, List, Notice, Row, Section, StatusTag, T } from '../../ui/kit';
 
 export default function ProducerScreen() {
@@ -18,6 +18,8 @@ export default function ProducerScreen() {
   const plots = repo.list('plot', id);
   const purchases = repo.list('purchase', id);
   const saved = purchases.filter((p) => p.data);
+  const advances = repo.list('advance', id);
+  const debt = owed(advances, saved);
   const trainings = repo.list('training').filter((t) => (t.data?.participants as string[] | undefined)?.includes(id));
   const age = ageFrom(v.dateNaissance);
 
@@ -56,6 +58,10 @@ export default function ProducerScreen() {
           {purchases.length ? <List>{purchases.map((p) => <Row key={p.id} title={isoToFr(val(p).date)} sub={[val(p).paiement, val(p).recu].filter(Boolean).join(', ')} right={kg(Math.max(0, netKg(val(p))))} badge={<StatusTag rec={p} />} onPress={() => openRecord(p)} />)}</List> : <Empty>Aucun achat pour le moment.</Empty>}
         </Section>
       )}
+      {debt > 0 && <Notice kind="info" title={`Avance à rembourser : ${fcfa(debt)}`}>Elle peut être retenue sur son prochain achat.</Notice>}
+      {block('advance', 'Avances', 'Avance', 'Aucune avance enregistrée.', advances, (r) => ({
+        sub: isoToFr(val(r).date), right: val(r).montant ? `${val(r).operation === 'Remboursement' ? '− ' : ''}${fcfa(Number(val(r).montant))}` : undefined,
+      }))}
       {block('family', 'Famille', 'Membre', 'Aucun membre enregistré.', repo.list('family', id), (r) => ({ sub: person(r) }))}
       {repo.list('family', id).some((f) => { const a = ageFrom(f.data?.dateNaissance); return a !== null && a < 18; }) &&
         block('child', 'Suivi des enfants', 'Suivi', 'Aucun entretien enregistré.', repo.list('child', id), (r) => ({ sub: [isoToFr(val(r).date), val(r).conclusion].filter(Boolean).join(', ') }))}

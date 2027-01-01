@@ -28,6 +28,8 @@ function Screens() {
         <Stack.Screen name="achat/[id]" options={{ title: 'Reçu' }} />
         <Stack.Screen name="journee" options={{ title: 'Ma journée' }} />
         <Stack.Screen name="apayer" options={{ title: 'Achats à payer' }} />
+        <Stack.Screen name="magasin" options={{ title: 'Magasin' }} />
+        <Stack.Screen name="scanner" options={{ title: 'Retrouver un sac' }} />
         <Stack.Screen name="formations" options={{ title: 'Formations' }} />
         <Stack.Screen name="enfants" options={{ title: 'Suivi des enfants' }} />
         <Stack.Screen name="form/[type]/[id]" options={{ title: '' }} />

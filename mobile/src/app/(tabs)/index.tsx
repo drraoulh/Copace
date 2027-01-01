@@ -5,7 +5,7 @@ import { Page } from '../../components/Page';
 import { fcfa, ha, kg, plural, todayIso } from '../../core/format';
 import { createNew, nameOf, openForm, openRecord } from '../../data/links';
 import { useRepo, useSession } from '../../data/session';
-import { isLate, netKg, plotArea, totalFcfa } from '../../forms';
+import { isLate, netKg, payFcfa, plotArea, totalFcfa } from '../../forms';
 import { Button, Card, isDraft, List, Notice, Row, Section, StatusTag, T } from '../../ui/kit';
 import { C } from '../../ui/theme';
 
@@ -57,7 +57,7 @@ export default function Home() {
         {(noPlot > 0 || noContour > 0 || unpaid.length > 0) && (
           <Section title="À surveiller">
             <List>
-              {unpaid.length > 0 && <Row icon="cash-outline" title={`${plural(unpaid.length, 'achat')} à payer`} sub={fcfa(sum(unpaid.map((p) => totalFcfa(p.data!))))} onPress={() => router.push('/apayer')} />}
+              {unpaid.length > 0 && <Row icon="cash-outline" title={`${plural(unpaid.length, 'achat')} à payer`} sub={fcfa(sum(unpaid.map((p) => payFcfa(p.data!))))} onPress={() => router.push('/apayer')} />}
               {noPlot > 0 && <Row icon="alert-circle-outline" title={`${plural(noPlot, 'producteur')} sans parcelle`} sub="Aucun achat possible" onPress={() => router.navigate({ pathname: '/producteurs', params: { filtre: 'sansParcelle' } })} />}
               {noContour > 0 && <Row icon="map-outline" title={`${plural(noContour, 'parcelle')} sans contour GPS`} onPress={() => router.navigate({ pathname: '/producteurs', params: { filtre: 'sansContour' } })} />}
             </List>

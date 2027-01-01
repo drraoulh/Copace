@@ -1,3 +1,4 @@
+import { inStock, netKg, owed, payFcfa, plotArea, plotLimit, soldOn, totalFcfa, yearlyKg } from '../core/calc';
 import { ageFrom, fcfa, ha, isoToFr, kg, norm, num, todayIso } from '../core/format';
 import { overlapRatio, polygonProblem } from '../core/geo';
 import type { LatLng, PolygonValue, RecordType, Values } from '../core/types';
@@ -157,10 +158,10 @@ const plot: Form = {
       fields: [
         { key: 'moisGrande', label: 'Mois de la grande saison', type: 'multi', options: MONTHS },
         { key: 'frequenceGrande', label: 'Récoltes par mois, grande saison', type: 'number', min: 0, max: 31 },
-        { key: 'kgGrande', label: 'Production par récolte, grande saison', type: 'number', unit: 'kg', min: 0 },
+        { key: 'kgGrande', label: 'Production par récolte, grande saison', type: 'number', unit: 'kg', min: 0, help: 'En fèves sèches.' },
         { key: 'moisPetite', label: 'Mois de la petite saison', type: 'multi', options: MONTHS },
         { key: 'frequencePetite', label: 'Récoltes par mois, petite saison', type: 'number', min: 0, max: 31 },
-        { key: 'kgPetite', label: 'Production par récolte, petite saison', type: 'number', unit: 'kg', min: 0 },
+        { key: 'kgPetite', label: 'Production par récolte, petite saison', type: 'number', unit: 'kg', min: 0, help: 'En fèves sèches.' },
         { key: 'totalAn', label: 'Production annuelle estimée', type: 'computed', compute: (v) => { const t = yearlyKg(v); return t ? kg(t) : ''; } },
         { key: 'rendement', label: 'Rendement estimé', type: 'computed', compute: (v) => {
           const s = plotArea(v);
@@ -182,7 +183,9 @@ const plot: Form = {
   warn: (v, ctx) => {
     const out: string[] = [];
     const contour = v.contour as PolygonValue | undefined;
-    if (!contour) return ["Le contour n'est pas tracé. La parcelle sera enregistrée avec un simple point GPS."];
+    if (!contour) return [n(v.surfaceDeclaree) > 4
+      ? "Cette parcelle fait plus de 4 ha. Pour vendre en Europe, son contour complet est demandé : un simple point GPS ne suffit pas."
+      : "Le contour n'est pas tracé. La parcelle sera enregistrée avec un simple point GPS."];
     for (const p of ctx.list('plot')) {
       const other = (p.data?.contour as PolygonValue | undefined)?.points;
       if (p.id === ctx.id || !other) continue;
@@ -271,19 +274,107 @@ const purchase: Form = {
       { key: 'poidsBrut', label: 'Poids brut', type: 'number', unit: 'kg', required: true, min: 0.1, max: 20000 },
       { key: 'tare', label: 'Tare (sacs, seaux)', type: 'number', unit: 'kg', min: 0 },
       { key: 'net', label: 'Poids net', type: 'computed', compute: (v) => (n(v.poidsBrut) ? kg(netKg(v)) : '') },
+      { key: 'sacs', label: 'Nombre de sacs', type: 'number', integer: true, min: 1, max: 500, help: 'Pour imprimer une étiquette QR par sac.' },
       { key: 'prix', label: 'Prix par kg', type: 'number', unit: 'FCFA', required: true, min: 1, max: 20000 },
       { key: 'prime', label: 'Prime par kg', type: 'number', unit: 'FCFA', min: 0, max: 20000 },
-      { key: 'total', label: 'Total à payer', type: 'computed', compute: (v) => (n(v.poidsBrut) && n(v.prix) ? fcfa(totalFcfa(v)) : '') },
+      { key: 'total', label: 'Total', type: 'computed', compute: (v) => (n(v.poidsBrut) && n(v.prix) ? fcfa(totalFcfa(v)) : '') },
+      { key: 'dette', label: 'Avance à rembourser', type: 'computed', compute: (_, ctx) => { const d = ctx ? debt(ctx) : 0; return d > 0 ? fcfa(d) : ''; } },
+      { key: 'retenue', label: 'Retenue sur l’avance', type: 'number', unit: 'FCFA', integer: true, min: 0, help: 'Laissez vide si le producteur n’a pas d’avance.' },
+      { key: 'aPayer', label: 'Reste à lui payer', type: 'computed', compute: (v) => (n(v.retenue) && n(v.poidsBrut) && n(v.prix) ? fcfa(payFcfa(v)) : '') },
       { key: 'paiement', label: 'Paiement', type: 'select', required: true, options: opts(...PAID_BY, 'À payer') },
       { key: 'lot', label: 'Lot', type: 'select', help: 'Peut être choisi plus tard.',
         options: (v, ctx) => ctx.list('lot').filter((l) => l.data && (l.data.statut === 'Ouvert' || l.id === v.lot)).map((l) => ({ value: l.id, label: String(l.data!.code) })) },
       { key: 'signature', label: 'Signature du producteur', type: 'signature' },
     ],
   }],
-  validate: (v) => {
+  validate: (v, ctx) => {
     const issues = pastDate(v, 'date');
+    if (n(v.retenue) > totalFcfa(v)) issues.push({ field: 'retenue', message: 'La retenue dépasse le total de l’achat.' });
+    else if (n(v.retenue) > Math.max(0, debt(ctx))) issues.push({ field: 'retenue', message: `Le producteur ne doit que ${fcfa(Math.max(0, debt(ctx)))}.` });
     if (n(v.tare) >= n(v.poidsBrut) && n(v.poidsBrut)) issues.push({ field: 'tare', message: 'La tare doit être plus petite que le poids brut.' });
     return issues;
+  },
+  warn: (v, ctx) => {
+    const plot = ctx.list('plot', ctx.parentId ?? '').find((p) => p.id === v.parcelle)?.data;
+    const limit = plot ? plotLimit(plot) : 0;
+    const sold = soldOn([...ctx.list('purchase', ctx.parentId ?? '').filter((p) => p.id !== ctx.id), { id: ctx.id, data: v }], String(v.parcelle), String(v.date));
+    return limit && sold > limit
+      ? [`Volume inhabituel : avec cet achat, « ${plot!.nom} » aura vendu l’équivalent de ${kg(Math.round(sold))} de fèves sèches cette campagne. Elle peut en produire environ ${kg(limit)}. Vérifiez que ce cacao vient bien de cette parcelle.`] : [];
+  },
+};
+
+/** Ce que le producteur doit, sans compter la fiche en cours de saisie. */
+const debt = (ctx: Ctx) => owed(ctx.list('advance', ctx.parentId ?? ''), ctx.list('purchase', ctx.parentId ?? ''), ctx.id);
+const isAdvance = (v: Values) => v.operation === 'Avance';
+const inKind = (v: Values) => isAdvance(v) && !!v.nature && v.nature !== 'Argent';
+const advance: Form = {
+  type: 'advance',
+  title: 'Avance',
+  defaults: () => ({ date: todayIso(), operation: 'Avance' }),
+  sections: [{
+    title: 'Avance ou remboursement',
+    fields: [
+      { key: 'dette', label: 'Déjà dû', type: 'computed', compute: (_, ctx) => { const d = ctx ? debt(ctx) : 0; return d > 0 ? fcfa(d) : ''; } },
+      { key: 'operation', label: 'Opération', type: 'select', required: true, options: opts('Avance', 'Remboursement'), help: 'Une avance peut aussi être retenue directement sur un achat.' },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'nature', label: 'Ce qui est donné', type: 'select', required: true, showIf: isAdvance, options: opts('Argent', 'Engrais', 'Produit de traitement', 'Plants', 'Outils', 'Sacs', 'Autre') },
+      { key: 'article', label: 'Détail du produit', type: 'text', required: true, showIf: inKind },
+      { key: 'quantite', label: 'Quantité', type: 'text', showIf: inKind, help: 'Exemple : 2 sacs de 50 kg.' },
+      { key: 'montant', label: 'Montant ou valeur', type: 'number', unit: 'FCFA', integer: true, required: true, min: 1, max: 50_000_000 },
+      { key: 'paiement', label: 'Payé en', type: 'select', required: true, showIf: (v) => v.operation === 'Remboursement' || v.nature === 'Argent', options: opts(...PAID_BY) },
+      { key: 'signature', label: 'Signature du producteur', type: 'signature', required: true },
+      { key: 'observations', label: 'Observations', type: 'longtext' },
+    ],
+  }],
+  validate: (v, ctx) => {
+    const issues = pastDate(v, 'date');
+    if (v.operation === 'Remboursement' && n(v.montant) > Math.max(0, debt(ctx))) issues.push({ field: 'montant', message: `Le producteur ne doit que ${fcfa(Math.max(0, debt(ctx)))}.` });
+    return issues;
+  },
+};
+
+const moving = (...ops: string[]) => (v: Values) => ops.includes(String(v.operation));
+const stock: Form = {
+  type: 'stock',
+  title: 'Mouvement de magasin',
+  defaults: (ctx) => ({ date: todayIso(), operation: 'Entrée', etat: 'Fèves sèches', magasin: ctx.list('stock').find((m) => m.data)?.data!.magasin ?? 'Centre de Ndzana' }),
+  sections: [{
+    title: 'Mouvement',
+    fields: [
+      { key: 'operation', label: 'Opération', type: 'select', required: true, options: opts('Entrée', 'Séchage', 'Sortie', 'Perte') },
+      { key: 'magasin', label: 'Magasin', type: 'text', required: true },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'lots', label: 'Lots concernés', type: 'multi', options: (_, ctx) => ctx.list('lot').filter((l) => l.data).map((l) => ({ value: l.id, label: String(l.data!.code) })) },
+      { key: 'etat', label: 'État du cacao', type: 'select', required: true, showIf: moving('Entrée', 'Sortie', 'Perte'), options: opts('Fèves fraîches', 'Fèves sèches') },
+      { key: 'poids', label: 'Poids', type: 'number', unit: 'kg', required: true, min: 0.1, max: 1_000_000, help: 'Pour un séchage : le poids des fèves fraîches utilisées.' },
+      { key: 'poidsSec', label: 'Poids sec obtenu', type: 'number', unit: 'kg', required: true, min: 0.1, showIf: moving('Séchage') },
+      { key: 'sacs', label: 'Nombre de sacs', type: 'number', integer: true, min: 1, max: 20000 },
+      { key: 'humidite', label: 'Humidité', type: 'number', unit: '%', min: 0, max: 100, showIf: moving('Entrée', 'Séchage', 'Sortie') },
+      { key: 'qualite', label: 'Qualité', type: 'select', showIf: moving('Entrée', 'Séchage', 'Sortie'), options: opts('Grade I', 'Grade II', 'Hors standard') },
+      { key: 'destination', label: 'Acheteur ou destination', type: 'text', required: true, showIf: moving('Sortie') },
+      { key: 'bordereau', label: 'Numéro du bordereau', type: 'text', showIf: moving('Entrée', 'Sortie') },
+      { key: 'motif', label: 'Raison', type: 'select', required: true, showIf: moving('Perte'), options: opts('Tri', 'Moisissure', 'Vol', 'Écart d’inventaire', 'Autre') },
+      { key: 'observations', label: 'Observations', type: 'longtext' },
+    ],
+  }],
+  validate: (v) => {
+    const issues = pastDate(v, 'date');
+    if (v.operation === 'Séchage' && n(v.poidsSec) >= n(v.poids) && n(v.poids)) issues.push({ field: 'poidsSec', message: 'Le poids sec doit être plus petit que le poids frais.' });
+    return issues;
+  },
+  // Sans réseau, un mouvement fait par un collègue peut manquer sur ce téléphone : on prévient sans bloquer.
+  warn: (v, ctx) => {
+    const out: string[] = [], moves = ctx.list('stock');
+    const etat = v.operation === 'Séchage' ? 'Fèves fraîches' : String(v.etat);
+    const have = inStock(moves, String(v.magasin), etat, ctx.id);
+    if (v.operation !== 'Entrée' && n(v.poids) > have) out.push(`Le stock connu est de ${kg(have)} (${etat.toLowerCase()}). Ce mouvement le rendrait négatif.`);
+    if (v.operation === 'Entrée') {
+      const twice = ((v.lots as string[]) ?? []).filter((l) => moves.some((m) => m.id !== ctx.id && m.data?.operation === 'Entrée' && (m.data.lots as string[] | undefined)?.includes(l)));
+      if (twice.length) out.push(`Déjà entré au magasin : ${ctx.list('lot').filter((l) => twice.includes(l.id)).map((l) => l.data?.code).join(', ')}.`);
+    }
+    if (!(v.lots as string[] | undefined)?.length && moving('Entrée', 'Sortie')(v)) out.push('Aucun lot choisi : l’origine de ce cacao ne pourra pas être prouvée.');
+    if (etat === 'Fèves sèches' || v.operation === 'Séchage') if (n(v.humidite) > 8) out.push(`Humidité de ${num(n(v.humidite))} % : au-dessus de 8 %, le cacao risque de moisir.`);
+    return out;
   },
 };
 
@@ -422,12 +513,6 @@ export const isLate = (v: Values) => v.statut !== 'Terminée' && String(v.cible 
 
 const short = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
 export const receiptNumber = (id: string) => `R-${todayIso().replace(/-/g, '').slice(2)}-${short(id)}`;
-export const netKg = (v: Values) => Math.round((n(v.poidsBrut) - n(v.tare)) * 100) / 100;
-export const totalFcfa = (v: Values) => Math.round(netKg(v) * (n(v.prix) + n(v.prime)));
-export const plotArea = (v: Values) => (v.contour as PolygonValue | undefined)?.areaHa ?? n(v.surfaceDeclaree);
-export const yearlyKg = (v: Values) =>
-  ((v.moisGrande as string[]) ?? []).length * n(v.frequenceGrande) * n(v.kgGrande) +
-  ((v.moisPetite as string[]) ?? []).length * n(v.frequencePetite) * n(v.kgPetite);
-
-export const FORMS: Record<RecordType, Form> = { producer, plot, family, worker, purchase, lot, child, action, training };
+export const FORMS: Record<RecordType, Form> = { producer, plot, family, worker, purchase, lot, child, action, training, advance, stock };
+export * from '../core/calc';
 export type { Ctx };

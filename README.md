@@ -1,6 +1,6 @@
 # COOPACE
 
-Application de terrain de COOPACE COOP-CA : producteurs, parcelles, achats de cacao, lots, formations et suivi des enfants, avec ou sans réseau.
+Application de terrain de COOPACE COOP-CA : producteurs, parcelles, achats de cacao, avances, sacs, lots, magasin, formations et suivi des enfants, avec ou sans réseau.
 
 - `mobile/` : application iOS et Android (React Native, Expo).
 - `admin/` : site web des superviseurs et administrateurs (React). Il réutilise les formulaires et calculs de `mobile/src`.
@@ -47,6 +47,10 @@ Les fiches restent en mémoire : rien n'est enregistré sur l'ordinateur. La car
 - **Accès par secteur**, contrôlé par le serveur. L'historique complet des changements est gardé dans `record_history`.
 - **Suivi des enfants confidentiel** : seuls l'auteur, les superviseurs du secteur et les administrateurs y ont accès.
 - **Un achat exige une parcelle** : c'est ce qui rend un lot traçable.
+- **Avances** : le reste dû est toujours recalculé (avances, moins remboursements, moins retenues sur achats). Il n'est stocké nulle part.
+- **Sacs** : le QR code contient le numéro interne de l'achat et celui du sac, jamais de nom. Un sac = un seul achat.
+- **Magasin** : le stock est la somme des mouvements. Un séchage transforme les fèves fraîches en fèves sèches.
+- **Alerte de volume** : réglages `DRY_RATIO`, `MAX_KG_HA` et début de campagne dans `mobile/src/core/calc.ts`, à faire valider par COOPACE.
 - Aucun vrai nom, numéro ou position de producteur dans ce dépôt.
 
 Si un agent perd un secteur, les fiches déjà reçues restent sur son téléphone jusqu'à sa déconnexion.

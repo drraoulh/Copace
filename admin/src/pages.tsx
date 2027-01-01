@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ageFrom, fcfa, ha, isoToFr, kg, num, plural } from '@mobile/core/format';
+import { bagLabels } from '@mobile/core/labels';
 import { lotCsv, lotGeoJson, type LotLine } from '@mobile/core/export';
 import type { Role } from '@mobile/core/types';
-import { isLate, netKg, PAID_BY, plotArea, totalFcfa } from '@mobile/forms';
+import { isLate, netKg, lotsToStore, PAID_BY, payFcfa, plotArea, stockOf, totalFcfa } from '@mobile/forms';
 import { addSector, change, createMember, newPassword, resetPassword, get, list, memberName, saveMember, useApp, type Member, type Saved } from './data';
 import { nameOf, RecordView } from './RecordView';
-import { groupKg, money, overlaps, PERIODS, purchasesIn, s, sectorOf, sum, timeline, unpaid, weight } from './stats';
+import { debts, groupKg, money, overlaps, PERIODS, purchasesIn, s, sectorOf, sum, timeline, tooMuch, toPay, unpaid, weight } from './stats';
 import { Action, Bars, Card, Columns, download, Stat, Table, Tag, type Col } from './ui';
 
 export type Open = { open: (r: Saved) => void };
@@ -30,14 +31,16 @@ export function Dashboard() {
     const withPlot = new Set(plots.map((p) => p.parentId));
     return {
       producers, plots, purchases: purchasesIn(period, sector), due: unpaid(purchasesIn('all', sector)), traced: plots.filter((p) => p.data.contour),
-      noPlot: producers.filter((p) => !withPlot.has(p.id)).length, clashes: overlaps(plots).length,
+      noPlot: producers.filter((p) => !withPlot.has(p.id)).length, clashes: overlaps(plots).length, excess: tooMuch(plots), waiting: sector ? [] : lotsToStore(list('lot'), list('stock')),
       late: list('action').filter((a) => mine(a) && isLate(a.data)).length, suspect: list('child').filter((c) => mine(c) && c.data.conclusion !== 'Aucun signe').length,
       loss: sector ? [] : list('lot').filter((l) => typeof l.data.poidsRecu === 'number').filter((l) => { const t = weight(list('purchase').filter((p) => p.data.lot === l.id)); return t > 0 && Math.abs(Number(l.data.poidsRecu) - t) / t > 0.03; }),
     };
   }, [app, period, sector]);
   const sellers = new Set(d.purchases.map((p) => p.parentId)).size;
   const todo = [
-    d.due.length && [`${plural(d.due.length, 'achat')} à payer`, fcfa(money(d.due)), 'achats'],
+    d.due.length && [`${plural(d.due.length, 'achat')} à payer`, fcfa(toPay(d.due)), 'achats'],
+    d.excess.length && [`${plural(d.excess.length, 'parcelle')} avec un volume trop élevé`, `${d.excess.slice(0, 3).map((x) => nameOf(get(x.plot.parentId))).join(', ')}${d.excess.length > 3 ? '…' : ''}`, 'achats'],
+    d.waiting.length && [`${plural(d.waiting.length, 'lot')} à entrer au magasin`, d.waiting.map(nameOf).join(', '), 'magasin'],
     d.loss.length && [`${plural(d.loss.length, 'lot')} avec plus de 3 % d’écart à la réception`, d.loss.map(nameOf).join(', '), 'lots'],
     d.clashes && [`${plural(d.clashes, 'recouvrement')} entre parcelles`, 'À vérifier sur le terrain', 'carte'],
     d.plots.length - d.traced.length && [`${plural(d.plots.length - d.traced.length, 'parcelle')} sans contour`, 'Un point GPS seulement', 'carte'],
@@ -89,12 +92,15 @@ export function Purchases({ open }: Open) {
     { title: 'Reçu', value: (r) => s(r.data.recu) }, { title: 'Date', value: (r) => s(r.data.date), cell: (r) => isoToFr(r.data.date) }, { title: 'Producteur', value: (r) => nameOf(get(r.parentId)) },
     { title: 'Secteur', value: sectorOf }, { title: 'Lot', value: (r) => (r.data.lot ? nameOf(get(r.data.lot)) : 'Sans lot') }, { title: 'Agent', value: (r) => memberName(r.createdBy) },
     { title: 'Poids net (kg)', num: true, value: (r) => netKg(r.data) }, { title: 'Total (FCFA)', num: true, value: (r) => totalFcfa(r.data) },
+    { title: 'Retenue (FCFA)', num: true, value: (r) => Number(r.data.retenue ?? 0) }, { title: 'À verser (FCFA)', num: true, value: (r) => payFcfa(r.data) },
     { title: 'Paiement', value: (r) => s(r.data.paiement), cell: (r) => (r.data.paiement === 'À payer' ? <Tag kind="warn">À payer</Tag> : s(r.data.paiement)) },
   ], [app]);
+  const excess = useMemo(() => tooMuch(list('plot').filter((p) => !sector || sectorOf(p) === sector)), [app, sector]);
   return (
     <>
       <Filters {...{ period, setPeriod, sector, setSector }} />
-      <div className="stats"><Stat label="Poids net" value={kg(weight(rows))} /><Stat label="Valeur" value={fcfa(money(rows))} /><Stat label="Reste à payer" value={fcfa(money(unpaid(rows)))} note={plural(unpaid(rows).length, 'achat')} /></div>
+      {excess.length > 0 && <Card title="Volumes à vérifier" sub="Campagne en cours, en équivalent fèves sèches. Ces parcelles ont vendu plus que ce qu’elles peuvent produire."><ul className="plain">{excess.map((x) => <li key={x.id}><button className="link" onClick={() => open(x.plot)}>{nameOf(get(x.plot.parentId))}, {nameOf(x.plot)}</button> <span className="muted">{kg(x.sold)} vendus, environ {kg(x.limit)} possibles</span></li>)}</ul></Card>}
+      <div className="stats"><Stat label="Poids net" value={kg(weight(rows))} /><Stat label="Valeur" value={fcfa(money(rows))} /><Stat label="Reste à payer" value={fcfa(toPay(unpaid(rows)))} note={plural(unpaid(rows).length, 'achat')} /></div>
       <Table rows={rows} cols={cols} onOpen={open} file="achats" empty="Aucun achat sur cette période." tools={<label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> À payer seulement</label>} />
     </>
   );
@@ -111,6 +117,32 @@ export function Lots({ open }: Open) {
     { title: 'Écart (%)', num: true, value: (r) => Math.round((gap(r) ?? 0) * 10) / 10, cell: (r) => { const g = gap(r); return g === null ? '' : Math.abs(g) > 3 ? <Tag kind="bad">{num(g, 1)}</Tag> : num(g, 1); } },
   ], [app]);
   return <Table rows={list('lot')} cols={cols} onOpen={open} file="lots" empty="Aucun lot créé." />;
+}
+
+export function Store({ open }: Open) {
+  const app = useApp();
+  const lines = stockOf(list('stock'));
+  const cols = useMemo<Col<Saved>[]>(() => [
+    { title: 'Opération', value: (r) => s(r.data.operation) }, { title: 'Date', value: (r) => s(r.data.date), cell: (r) => isoToFr(r.data.date) }, { title: 'Magasin', value: (r) => s(r.data.magasin) },
+    { title: 'Lots', value: (r) => ((r.data.lots as string[]) ?? []).map((l) => nameOf(get(l))).join(', ') }, { title: 'État', value: (r) => s(r.data.etat ?? 'Fèves fraîches') },
+    { title: 'Poids (kg)', num: true, value: (r) => Number(r.data.poids) }, { title: 'Poids sec obtenu (kg)', num: true, value: (r) => Number(r.data.poidsSec ?? 0), cell: (r) => (r.data.poidsSec ? num(Number(r.data.poidsSec)) : '') },
+    { title: 'Sacs', num: true, value: (r) => Number(r.data.sacs ?? 0), cell: (r) => s(r.data.sacs) }, { title: 'Humidité (%)', num: true, value: (r) => Number(r.data.humidite ?? 0), cell: (r) => (r.data.humidite === undefined ? '' : Number(r.data.humidite) > 8 && r.data.etat !== 'Fèves fraîches' ? <Tag kind="warn">{num(Number(r.data.humidite))}</Tag> : num(Number(r.data.humidite))) },
+    { title: 'Qualité', value: (r) => s(r.data.qualite) }, { title: 'Destination', value: (r) => s(r.data.destination) },
+  ], [app]);
+  const rows = list('stock').sort((a, b) => s(b.data.date).localeCompare(s(a.data.date)));
+  return <><div className="stats">{lines.map((l) => <Stat key={l.magasin + l.etat} label={`${l.magasin}, ${l.etat.toLowerCase()}`} value={kg(l.kg)} note={l.kg < 0 ? 'Stock négatif : une entrée manque' : ''} />)}</div><Table rows={rows} cols={cols} onOpen={open} file="magasin" empty="Aucun mouvement de magasin. Ils se saisissent dans l’application mobile." /></>;
+}
+
+type Debt = ReturnType<typeof debts>[number];
+export function Advances({ open }: Open) {
+  const app = useApp();
+  const rows = useMemo(() => debts().sort((a, b) => b.due - a.due), [app]);
+  const cols = useMemo<Col<Debt>[]>(() => [
+    { title: 'Producteur', value: (r) => nameOf(r.producer) }, { title: 'Secteur', value: (r) => s(r.producer?.data.secteur) }, { title: 'Dernière opération', value: (r) => r.last, cell: (r) => isoToFr(r.last) },
+    { title: 'Avancé (FCFA)', num: true, value: (r) => r.given }, { title: 'Remboursé (FCFA)', num: true, value: (r) => r.given - r.due },
+    { title: 'Reste dû (FCFA)', num: true, value: (r) => r.due, cell: (r) => (r.due < 0 ? <Tag kind="bad">{num(r.due, 0)}</Tag> : r.due ? num(r.due, 0) : <Tag kind="good">Soldé</Tag>) },
+  ], []);
+  return <><div className="stats"><Stat label="Reste à rembourser" value={fcfa(sum(rows.map((r) => Math.max(0, r.due))))} note={plural(rows.filter((r) => r.due > 0).length, 'producteur')} /><Stat label="Total avancé" value={fcfa(sum(rows.map((r) => r.given)))} /></div><Table rows={rows} cols={cols} onOpen={(r) => r.producer && open(r.producer)} file="avances" empty="Aucune avance enregistrée. Elles se saisissent dans l’application mobile." /></>;
 }
 
 export function Trainings({ open }: Open) {
@@ -211,19 +243,20 @@ function LotPanel({ rec }: { rec: Saved }) {
 function PayPanel({ rec }: { rec: Saved }) {
   const [how, setHow] = useState(PAID_BY[0]);
   if (rec.data.paiement !== 'À payer') return null;
-  return <div className="tools note"><strong>{fcfa(totalFcfa(rec.data))} à payer</strong><label>Payé en <select value={how} onChange={(e) => setHow(e.target.value)}>{PAID_BY.map((x) => <option key={x}>{x}</option>)}</select></label><Action className="primary" run={() => change(rec, { paiement: how })}>Marquer comme payé</Action></div>;
+  return <div className="tools note"><strong>{fcfa(payFcfa(rec.data))} à payer</strong><label>Payé en <select value={how} onChange={(e) => setHow(e.target.value)}>{PAID_BY.map((x) => <option key={x}>{x}</option>)}</select></label><Action className="primary" run={() => change(rec, { paiement: how })}>Marquer comme payé</Action></div>;
 }
 export function Detail({ rec, open }: { rec: Saved } & Open) {
-  const related = rec.type === 'producer' ? (['plot', 'purchase', 'family', 'worker', 'child', 'action'] as const).map((t) => [t, list(t, rec.id)] as const).filter(([, r]) => r.length)
-    : rec.type === 'lot' ? [['purchase', lotPurchases(rec.id)] as const] : [];
-  const TITLES = { plot: 'Parcelles', purchase: 'Achats', family: 'Famille', worker: 'Ouvriers', child: 'Suivi des enfants', action: 'Actions de remédiation' };
-  const line = (r: Saved) => (r.type === 'plot' ? ha(plotArea(r.data)) : r.type === 'purchase' ? `${isoToFr(r.data.date)}, ${kg(netKg(r.data))}${rec.type === 'lot' ? `, ${nameOf(get(r.parentId))}` : ''}` : s(r.data.lien ?? r.data.conclusion ?? r.data.statut));
+  const related = rec.type === 'producer' ? (['plot', 'purchase', 'advance', 'family', 'worker', 'child', 'action'] as const).map((t) => [t, list(t, rec.id)] as const).filter(([, r]) => r.length)
+    : rec.type === 'lot' ? [['purchase', lotPurchases(rec.id)] as const, ['stock', list('stock').filter((m) => ((m.data.lots as string[]) ?? []).includes(rec.id))] as const].filter(([, r]) => r.length) : [];
+  const TITLES = { plot: 'Parcelles', purchase: 'Achats', advance: 'Avances', family: 'Famille', worker: 'Ouvriers', child: 'Suivi des enfants', action: 'Actions de remédiation', stock: 'Mouvements de magasin' };
+  const line = (r: Saved) => (r.type === 'advance' ? `${isoToFr(r.data.date)}, ${fcfa(Number(r.data.montant))}` : r.type === 'stock' ? `${isoToFr(r.data.date)}, ${kg(Number(r.data.poids))}` : r.type === 'plot' ? ha(plotArea(r.data)) : r.type === 'purchase' ? `${isoToFr(r.data.date)}, ${kg(netKg(r.data))}${rec.type === 'lot' ? `, ${nameOf(get(r.parentId))}` : ''}` : s(r.data.lien ?? r.data.conclusion ?? r.data.statut));
   const parent = get(rec.parentId);
   return (
     <>
       {parent && <p>Producteur : <button className="link" onClick={() => open(parent)}>{nameOf(parent)}</button></p>}
       {rec.type === 'lot' && <LotPanel key={rec.serverVersion} rec={rec} />}
       {rec.type === 'purchase' && <PayPanel rec={rec} />}
+      {rec.type === 'purchase' && !!rec.data.sacs && <div className="tools"><button onClick={() => download(`etiquettes-${s(rec.data.recu)}.html`, bagLabels(rec.id, rec.data, rec.data.lot ? nameOf(get(rec.data.lot)) : ''), 'text/html')}>Étiquettes des sacs à imprimer</button></div>}
       {related.map(([t, rows]) => <details key={t} open={rows.length < 12}><summary>{TITLES[t]} ({rows.length})</summary><ul className="plain">{rows.map((r) => <li key={r.id}><button className="link" onClick={() => open(r)}>{nameOf(r)}</button> <span className="muted">{line(r)}</span></li>)}</ul></details>)}
       <RecordView rec={rec} open={rec.type !== 'producer'} />
     </>

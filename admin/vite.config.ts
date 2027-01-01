@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: { '@mobile': new URL('../mobile/src', import.meta.url).pathname },
     extensions: ['.web.ts', '.ts', '.tsx', '.js', '.json'],
-    dedupe: ['@turf/area', '@turf/helpers', '@turf/intersect', '@turf/kinks', '@turf/length', '@supabase/supabase-js'],
+    dedupe: ['@turf/area', '@turf/helpers', '@turf/intersect', '@turf/kinks', '@turf/length', '@supabase/supabase-js', 'qrcode-generator'],
   },
   server: { fs: { allow: ['..'] } },
 }));

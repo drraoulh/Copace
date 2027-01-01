@@ -11,3 +11,4 @@ export async function shareText(message: string) {
   if (navigator.share) return navigator.share({ text: message }).catch(() => {});
   inform('Reçu', message);
 }
+export const shareLabels = (name: string, html: string) => shareFile(`${name}.html`, html, 'text/html');

@@ -61,8 +61,14 @@ export async function seedAdmin(repo: Repo, sectors: string[], team: Member[]) {
       const gross = 40 + Math.round(rnd() * 180);
       const lot = lots[Math.min(3, Math.floor((84 - ago) / 23))];
       weights.set(lot, (weights.get(lot) ?? 0) + gross - 2);
-      await add('purchase', p, { date: day(ago), parcelle: plot, etat: 'Fèves fraîches', poidsBrut: gross, tare: 2, prix: 1000, prime: 200, paiement: ago < 12 && rnd() < 0.5 ? 'À payer' : pick(['Espèces', 'Orange Money', 'MTN MoMo']), lot });
+      await add('purchase', p, { sacs: Math.ceil(gross / 60), date: day(ago), parcelle: plot, etat: 'Fèves fraîches', poidsBrut: gross, tare: 2, prix: 1000, prime: 200, paiement: ago < 12 && rnd() < 0.5 ? 'À payer' : pick(['Espèces', 'Orange Money', 'MTN MoMo']), lot });
     }
+    if (i % 8 === 2) {
+      await add('advance', p, { operation: 'Avance', date: day(70), nature: i % 16 === 2 ? 'Engrais' : 'Argent', ...(i % 16 === 2 ? { article: 'Engrais exemple', quantite: '2 sacs de 50 kg' } : { paiement: 'Espèces' }), montant: 40000 + i * 1000 });
+      await add('purchase', p, { date: day(3), parcelle: plot, etat: 'Fèves fraîches', poidsBrut: 62, tare: 2, sacs: 1, prix: 1000, prime: 200, retenue: 20000, paiement: 'Espèces', lot: lots[3] });
+    }
+    // Une vente volontairement trop grande pour la parcelle, pour montrer l'alerte.
+    if (i === 6) await add('purchase', p, { date: day(2), parcelle: plot, etat: 'Fèves sèches', poidsBrut: 1202, tare: 2, sacs: 20, prix: 2200, prime: 200, paiement: 'À payer', lot: lots[3] });
     if (i % 12 === 3) {
       const kid = await add('family', p, { nom: `Enfant ${i}`, genre: 'Femme', dateNaissance: '2013-03-01', lien: 'Enfant', scolarise: i !== 15 });
       const check = await add('child', p, { enfant: kid, date: day(30), source: 'Un parent', accord: true, lireEcrire: true, scolarise: i !== 15, raisonEcole: i === 15 ? 'Coût' : undefined, malade: false, travaille: i === 15, dangers: i === 15 ? ['Charges lourdes'] : undefined, conclusion: i === 15 ? 'Soupçon, à vérifier' : 'Aucun signe' });
@@ -73,6 +79,12 @@ export async function seedAdmin(repo: Repo, sectors: string[], team: Member[]) {
     const l = repo.get(lots[i])!;
     await repo.markPushed(await repo.submit(l.id, 'lot', null, { ...l.data, poidsRecu: Math.round((weights.get(l.id) ?? 0) * (i ? 0.94 : 0.99)) }), 2, { ...l.data, poidsRecu: Math.round((weights.get(l.id) ?? 0) * (i ? 0.94 : 0.99)) });
   }
+  repo.user = 'sup';
+  const fresh = Math.round((weights.get(lots[0]) ?? 0) * 0.99), dry = Math.round(fresh * 0.39);
+  const store = { magasin: 'Centre de Ndzana', lots: [lots[0]] };
+  await add('stock', null, { ...store, operation: 'Entrée', date: day(50), etat: 'Fèves fraîches', poids: fresh, sacs: Math.ceil(fresh / 60) });
+  await add('stock', null, { ...store, operation: 'Séchage', date: day(40), poids: fresh, poidsSec: dry, humidite: 7.5, qualite: 'Grade I' });
+  await add('stock', null, { ...store, operation: 'Sortie', date: day(20), etat: 'Fèves sèches', poids: Math.round(dry * 0.6), sacs: Math.ceil(dry * 0.6 / 60), humidite: 7.5, qualite: 'Grade I', destination: 'Acheteur Exemple', bordereau: 'B-EXEMPLE-1' });
   for (const [i, theme] of ['Techniques agricoles', 'Certification', 'Travail des enfants'].entries())
     await add('training', null, { theme, date: day(60 - i * 20), secteur: sectors[i], lieu: 'Salle communale', formateur: 'Formateur Exemple', duree: 3, participants: people[i].slice(0, 7 + i) });
 }

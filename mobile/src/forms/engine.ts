@@ -15,7 +15,7 @@ export type Field = Base &
     | { type: 'text' | 'longtext' | 'phone' | 'date' | 'yesno' | 'photo' | 'gps' | 'signature' | 'polygon' }
     | { type: 'number'; unit?: string; min?: number; max?: number; integer?: boolean }
     | { type: 'select' | 'multi'; options: Option[] | ((v: Values, ctx: Ctx) => Option[]) }
-    | { type: 'computed'; compute: (v: Values) => string }
+    | { type: 'computed'; compute: (v: Values, ctx?: Ctx) => string }
   );
 
 export type Section = { title: string; fields: Field[] };

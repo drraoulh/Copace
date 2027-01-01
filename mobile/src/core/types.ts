@@ -1,4 +1,4 @@
-export type RecordType = 'producer' | 'plot' | 'family' | 'worker' | 'purchase' | 'lot' | 'child' | 'action' | 'training';
+export type RecordType = 'producer' | 'plot' | 'family' | 'worker' | 'purchase' | 'lot' | 'child' | 'action' | 'training' | 'advance' | 'stock';
 export type Values = Record<string, unknown>;
 
 /**

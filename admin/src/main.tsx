@@ -4,7 +4,7 @@ import { FORMS } from '@mobile/forms';
 import { changePassword, get, refresh, resume, signIn, signOut, startDemo, supabase, useApp, type Saved } from './data';
 import logo from './logo.png';
 import { MapPage } from './MapPage';
-import { Children, Dashboard, Detail, Lots, Producers, Purchases, Team, Trainings, type Open } from './pages';
+import { Advances, Children, Dashboard, Detail, Lots, Producers, Purchases, Store, Team, Trainings, type Open } from './pages';
 import { nameOf } from './RecordView';
 import { Action, Drawer } from './ui';
 import './style.css';
@@ -15,6 +15,8 @@ const PAGES: Record<string, { title: string; view: (p: Open) => React.ReactNode;
   carte: { title: 'Carte', view: (p) => <MapPage {...p} /> },
   achats: { title: 'Achats', view: (p) => <Purchases {...p} /> },
   lots: { title: 'Lots', view: (p) => <Lots {...p} /> },
+  magasin: { title: 'Magasin', view: (p) => <Store {...p} /> },
+  avances: { title: 'Avances', view: (p) => <Advances {...p} /> },
   formations: { title: 'Formations', view: (p) => <Trainings {...p} /> },
   enfants: { title: 'Suivi des enfants', view: (p) => <Children {...p} /> },
   equipe: { title: 'Équipe', view: () => <Team />, admin: true },

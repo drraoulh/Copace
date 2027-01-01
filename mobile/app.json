@@ -63,9 +63,17 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "COOPACE utilise l'appareil photo pour les producteurs et leurs pièces d'identité.",
+          "cameraPermission": "COOPACE utilise l'appareil photo pour les producteurs, leurs pièces d'identité et les étiquettes des sacs.",
           "photosPermission": "COOPACE accède à vos photos pour les ajouter aux fiches.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "COOPACE utilise l'appareil photo pour les producteurs, leurs pièces d'identité et les étiquettes des sacs.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "expo-sharing"

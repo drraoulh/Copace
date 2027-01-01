@@ -12,7 +12,7 @@ it('tableau : formules neutralisées, guillemets et totaux', () => {
   const csv = lotCsv([line()]);
   expect(csv).toContain(`"'=1+1"`);
   expect(csv).toContain('"Le ""Haut""; V"');
-  expect(csv).toContain(';1,5;"Oui";4;12;"Fèves fraîches";50;1000;200;60000\r\n');
+  expect(csv).toContain(';1,5;"Oui";4;12;"Fèves fraîches";50;1000;200;60000;\r\n');
 });
 it('carte : une forme par parcelle, fermée, sens correct, poids cumulé', () => {
   const { features } = JSON.parse(lotGeoJson([line(), line(), line({ plotId: 'b', plot: { gps: { lat: 4, lng: 12 }, surfaceDeclaree: 2.5 } })]));

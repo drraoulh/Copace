@@ -1,7 +1,7 @@
 import { todayIso } from '@mobile/core/format';
 import { overlapRatio } from '@mobile/core/geo';
 import type { LatLng, PolygonValue } from '@mobile/core/types';
-import { netKg, totalFcfa } from '@mobile/forms';
+import { campaignStart, netKg, owed, payFcfa, plotLimit, soldOn, totalFcfa } from '@mobile/forms';
 import { get, list, type Saved } from './data';
 
 export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -48,6 +48,24 @@ export function groupKg(purchases: Saved[], by: (p: Saved) => string): Point[] {
 }
 export const unpaid = (ps: Saved[]) => ps.filter((p) => p.data.paiement === 'À payer');
 export const money = (ps: Saved[]) => sum(ps.map((p) => totalFcfa(p.data)));
+/** Argent à remettre, une fois les avances retenues. */
+export const toPay = (ps: Saved[]) => sum(ps.map((p) => payFcfa(p.data)));
+/** Parcelles qui ont vendu plus que ce qu'elles peuvent produire, campagne en cours. */
+export function tooMuch(plots: Saved[]) {
+  const from = campaignStart();
+  const sales = Map.groupBy(list('purchase').filter((p) => s(p.data.date) >= from), (p) => s(p.data.parcelle));
+  return plots.flatMap((plot) => {
+    const limit = plotLimit(plot.data), sold = Math.round(soldOn(sales.get(plot.id) ?? [], plot.id, todayIso()));
+    return limit && sold > limit ? [{ id: plot.id, plot, limit, sold }] : [];
+  }).sort((a, b) => b.sold / b.limit - a.sold / a.limit);
+}
+export function debts() {
+  const sales = Map.groupBy(list('purchase'), (p) => p.parentId!);
+  return [...Map.groupBy(list('advance'), (a) => a.parentId!)].map(([id, rows]) => {
+    const last = rows.map((r) => s(r.data.date)).sort().at(-1)!;
+    return { id, producer: get(id), last, given: sum(rows.filter((r) => r.data.operation === 'Avance').map((r) => Number(r.data.montant))), due: owed(rows, sales.get(id) ?? []) };
+  });
+}
 export const weight = (ps: Saved[]) => sum(ps.map((p) => netKg(p.data)));
 
 /** Paires de parcelles qui se recouvrent de plus de 5 %. Le calcul exact ne porte que sur les voisines. */

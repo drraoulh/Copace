@@ -19,11 +19,11 @@ function cell(v: unknown) {
 export const toCsv = (rows: unknown[][]) => '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
 
 export function lotCsv(lines: LotLine[]) {
-  const head = ['Lot', 'Reçu', 'Date', 'Producteur', 'Secteur', 'Village', 'Parcelle', 'Surface (ha)', 'Contour GPS', 'Latitude', 'Longitude', 'État du cacao', 'Poids net (kg)', 'Prix (FCFA/kg)', 'Prime (FCFA/kg)', 'Total (FCFA)'];
+  const head = ['Lot', 'Reçu', 'Date', 'Producteur', 'Secteur', 'Village', 'Parcelle', 'Surface (ha)', 'Contour GPS', 'Latitude', 'Longitude', 'État du cacao', 'Poids net (kg)', 'Prix (FCFA/kg)', 'Prime (FCFA/kg)', 'Total (FCFA)', 'Sacs'];
   const rows = lines.map(({ lot, purchase: p, producer, plot }) => {
     const gps = plot.gps as GpsValue | undefined;
     return [lot, p.recu, isoToFr(p.date), producer.nom, producer.secteur, producer.village, plot.nom, surface(plot), plot.contour ? 'Oui' : 'Non',
-      gps && round(gps.lat), gps && round(gps.lng), p.etat, net(p), p.prix, p.prime ?? 0, Math.round(net(p) * (Number(p.prix ?? 0) + Number(p.prime ?? 0)))];
+      gps && round(gps.lat), gps && round(gps.lng), p.etat, net(p), p.prix, p.prime ?? 0, Math.round(net(p) * (Number(p.prix ?? 0) + Number(p.prime ?? 0))), p.sacs];
   });
   return toCsv([head, ...rows]);
 }

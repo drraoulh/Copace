@@ -48,7 +48,13 @@ export async function seedDemo(repo: Repo) {
       await add('action', p, { suivi: check, action: 'Sensibilisation de la famille', debut: day(8), cible: day(1), statut: 'En cours' });
     }
     if (i === 1) await add('worker', p, { nom: 'André Exemple', genre: 'Homme', dateNaissance: '1995-02-14', statut: 'Saisonnier', heuresJour: 7, joursMois: 20, equipement: true });
-    await add('purchase', p, { date: day(i), parcelle: plot, etat: 'Fèves fraîches', poidsBrut: weight + 2, tare: 2, prix: 1000, prime: 200, paiement: i === 1 ? 'À payer' : 'Espèces', lot }, i !== 0);
+    if (i === 1) await add('advance', p, { operation: 'Avance', date: day(40), nature: 'Engrais', article: 'Engrais exemple', quantite: '2 sacs de 50 kg', montant: 60000, signature });
+    await add('purchase', p, { date: day(i), parcelle: plot, etat: 'Fèves fraîches', poidsBrut: weight + 2, tare: 2, sacs: i === 2 ? 2 : 4, prix: 1000, prime: 200, ...(i === 1 ? { retenue: 25000 } : {}), paiement: i === 1 ? 'À payer' : 'Espèces', lot }, i !== 0);
   }
+  const old = await add('lot', null, { code: 'LOT-EXEMPLE-00', date: day(30), destination: 'Centre de Ndzana', statut: 'Reçu au centre', poidsRecu: 900 });
+  const store = { magasin: 'Centre de Ndzana', lots: [old] };
+  await add('stock', null, { ...store, operation: 'Entrée', date: day(28), etat: 'Fèves fraîches', poids: 900, sacs: 18 });
+  await add('stock', null, { ...store, operation: 'Séchage', date: day(20), poids: 900, poidsSec: 352, humidite: 7.5, qualite: 'Grade I' });
+  await add('stock', null, { ...store, operation: 'Sortie', date: day(4), etat: 'Fèves sèches', poids: 200, sacs: 4, humidite: 7.5, qualite: 'Grade I', destination: 'Acheteur Exemple' });
   await add('training', null, { theme: 'Techniques agricoles', date: day(6), secteur: 'Ndzana', lieu: 'Village Un', formateur: 'Formateur Exemple', duree: 3, participants: present.slice(0, 3) });
 }

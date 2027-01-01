@@ -17,7 +17,7 @@ export interface Remote {
   pull(sinceSeq: number, limit: number): Promise<RemoteRow[]>;
 }
 
-const ORDER: RecordType[] = ['producer', 'plot', 'family', 'worker', 'lot', 'purchase', 'child', 'action', 'training'];
+const ORDER: RecordType[] = ['producer', 'plot', 'family', 'worker', 'advance', 'lot', 'purchase', 'stock', 'child', 'action', 'training'];
 const PAGE = 200;
 const CURSOR = 'sync_cursor';
 
@@ -28,7 +28,7 @@ export type SyncReport = { sent: number; received: number; failed: number; offli
 export async function sync(repo: Repo, remote: Remote): Promise<SyncReport> {
   const report: SyncReport = { sent: 0, received: 0, failed: 0, offline: false };
   try {
-    const rank = (r: Rec) => (r.deleted ? 10 - ORDER.indexOf(r.type) : ORDER.indexOf(r.type));
+    const rank = (r: Rec) => (r.deleted ? ORDER.length - ORDER.indexOf(r.type) : ORDER.indexOf(r.type));
     const queue = repo.everything().filter((r) => r.status === 'pending' && r.data).sort((a, b) => rank(a) - rank(b));
     for (const { id } of queue) {
       const rec = repo.get(id);

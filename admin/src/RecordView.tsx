@@ -8,7 +8,9 @@ import { s } from './stats';
 import { Action } from './ui';
 
 export const nameOf = (r: Saved | undefined): string =>
-  !r ? 'Fiche introuvable' : r.type === 'child' ? nameOf(get(r.data.enfant)) : s(r.data.nom ?? r.data.code ?? r.data.recu ?? r.data.action ?? r.data.theme) || 'Sans nom';
+  !r ? 'Fiche introuvable' : r.type === 'child' ? nameOf(get(r.data.enfant))
+    : r.type === 'advance' ? [r.data.operation, r.data.article ?? r.data.nature].filter(Boolean).join(', ')
+    : r.type === 'stock' ? [r.data.operation, r.data.destination ?? r.data.magasin].filter(Boolean).join(', ') : s(r.data.nom ?? r.data.code ?? r.data.recu ?? r.data.action ?? r.data.theme) || 'Sans nom';
 
 export function Shape({ points }: { points: LatLng[] }) {
   const k = Math.cos((points[0].lat * Math.PI) / 180);

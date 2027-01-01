@@ -203,7 +203,7 @@ function Control(p: Inner) {
     case 'gps': return <GpsInput {...p} />;
     case 'polygon': return <PolygonInput {...p} />;
     case 'signature': return <SignatureInput {...p} />;
-    case 'computed': return <T kind="h2" style={{ color: C.green }}>{field.compute(values)}</T>;
+    case 'computed': return <T kind="h2" style={{ color: C.green }}>{field.compute(values, ctx)}</T>;
     default: return (
       <TextInput style={[inputStyle, field.type === 'longtext' && { minHeight: 100, paddingTop: 12, textAlignVertical: 'top' }]} accessibilityLabel={field.label}
         multiline={field.type === 'longtext'} value={String(value ?? '')} keyboardType={field.type === 'phone' ? 'phone-pad' : 'default'}
@@ -214,7 +214,7 @@ function Control(p: Inner) {
 
 export function FieldView(p: Props) {
   const { field, error, values } = p;
-  if (field.type === 'computed' && !field.compute(values)) return null;
+  if (field.type === 'computed' && !field.compute(values, p.ctx)) return null;
   return (
     <View style={{ gap: 6 }}>
       <T kind="strong">{field.label}{field.required ? ' *' : ''}</T>

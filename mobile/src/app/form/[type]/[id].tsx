@@ -94,7 +94,7 @@ function Editor() {
     leave();
   };
   const remove = async () => {
-    if (repo.hasChildren(id)) return inform('Suppression impossible', 'Supprimez d’abord les fiches liées à ce producteur : parcelles, famille, ouvriers, achats et suivis.');
+    if (repo.hasChildren(id)) return inform('Suppression impossible', 'Supprimez d’abord les fiches liées à ce producteur : parcelles, famille, ouvriers, achats, avances et suivis.');
     const used = repo.usedBy(id).length;
     if (used) return inform('Suppression impossible', `Cette fiche est utilisée dans ${plural(used, 'autre fiche', 'autres fiches')}.`);
     if (!(await confirm('Supprimer cette fiche ?', nameOf(existing), 'Supprimer', true))) return;

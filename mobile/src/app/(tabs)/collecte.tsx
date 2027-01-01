@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Modal, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +26,10 @@ export default function Collect() {
   return (
     <Page>
       <Button title="Nouvel achat" icon="scale-outline" onPress={() => setPicking(true)} />
+      <List>
+        <Row icon="home-outline" title="Magasin" sub="Stock, entrées et sorties" onPress={() => router.push('/magasin')} />
+        <Row icon="qr-code-outline" title="Retrouver un sac" sub="Scanner son étiquette" onPress={() => router.push('/scanner')} />
+      </List>
       <Section title="Lots" action={<Button kind="plain" icon="add" title="Nouveau lot" onPress={() => createNew('lot')} />}>
         {repo.list('lot').length ? <List>{repo.list('lot').map((l) => (
           <Row key={l.id} title={nameOf(l)} sub={String((l.draft ?? l.data)!.statut ?? '')} right={kg(weight(l.id))} badge={<StatusTag rec={l} />} onPress={() => openRecord(l)} />

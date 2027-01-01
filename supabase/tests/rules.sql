@@ -53,18 +53,21 @@ select pg_temp.eq('suivi', push_record(:S, 'child', :P, '{"enfant":"a0000000-000
 select pg_temp.eq('formation', push_record(gen_random_uuid(), 'training', null, '{"secteur":"Ndzana"}', 0, false) ->> 'ok', 'true');
 select pg_temp.fails('formation ailleurs', $$select push_record(gen_random_uuid(),'training',null,'{"secteur":"Soa"}',0,false)$$, 'accès');
 select pg_temp.eq('auteur voit le suivi', (select count(*) from records where type = 'child'), 1::bigint);
+select pg_temp.eq('avance', push_record('a0000000-0000-0000-0000-000000000006', 'advance', :P, '{"montant":1000}', 0, false) ->> 'ok', 'true');
+select pg_temp.fails('avance sans producteur', $$select push_record(gen_random_uuid(),'advance',null,'{}',0,false)$$, 'introuvable');
+select pg_temp.eq('mouvement de magasin', push_record('a0000000-0000-0000-0000-000000000007', 'stock', null, '{"poids":10}', 0, false) ->> 'ok', 'true');
 set test.uid = '00000000-0000-0000-0000-000000000005';
 select pg_temp.eq('collègue voit la famille', (select count(*) from records where type = 'family'), 1::bigint);
 select pg_temp.eq('mais pas le suivi', (select count(*) from records where type = 'child'), 0::bigint);
 select pg_temp.fails('même en essayant d''écrire', $$select push_record('a0000000-0000-0000-0000-000000000005','child','a0000000-0000-0000-0000-000000000001','{"enfant":"a0000000-0000-0000-0000-000000000004"}',0,false)$$, 'confidentielle');
 
 set test.uid = '00000000-0000-0000-0000-000000000002';
-select pg_temp.eq('autre secteur ne voit rien', (select count(*) from records), 0::bigint);
+select pg_temp.eq('autre secteur ne voit que le magasin commun', (select string_agg(type, ',') from records), 'stock');
 select pg_temp.eq('ni les photos', (select count(*) from storage.objects), 0::bigint);
 select pg_temp.fails('ni modifier', $$select push_record('a0000000-0000-0000-0000-000000000001','producer',null,'{"secteur":"Soa","consentement":true}',2,false)$$, 'autre secteur');
 
 set test.uid = '00000000-0000-0000-0000-000000000003';
-select pg_temp.eq('superviseur voit l''historique', (select count(*) from record_history), 7::bigint);
+select pg_temp.eq('superviseur voit l''historique', (select count(*) from record_history), 9::bigint);
 select pg_temp.eq('superviseur voit le suivi', (select count(*) from records where type = 'child'), 1::bigint);
 set test.uid = '00000000-0000-0000-0000-000000000004';
 select pg_temp.eq('compte désactivé ne voit rien', (select count(*) from records), 0::bigint);

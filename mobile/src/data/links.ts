@@ -16,5 +16,7 @@ export function openRecord(r: Rec) {
 export const nameOf = (r: Rec | undefined): string => {
   const v = r?.draft ?? r?.data;
   if (r?.type === 'child') return v?.enfant ? nameOf(repo.get(String(v.enfant))) : 'Enfant à choisir';
+  if (r?.type === 'advance') return [v?.operation, v?.article ?? v?.nature].filter(Boolean).join(', ');
+  if (r?.type === 'stock') return [v?.operation, v?.destination ?? v?.magasin].filter(Boolean).join(', ');
   return String(v?.nom ?? v?.action ?? v?.theme ?? v?.code ?? v?.recu ?? 'Sans nom');
 };
