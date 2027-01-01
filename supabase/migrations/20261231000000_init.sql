@@ -75,7 +75,7 @@ alter table public.records enable row level security;
 alter table public.record_history enable row level security;
 
 create policy "équipe lit les secteurs" on public.sectors for select to authenticated using ((select public.my_role()) is not null);
-create policy "chacun lit son profil" on public.profiles for select to authenticated using (id = (select auth.uid()) or (select public.my_role()) = 'admin');
+create policy "chacun lit son profil" on public.profiles for select to authenticated using (id = (select auth.uid()) or (select public.my_role()) in ('superviseur', 'admin'));
 create policy "lecture par secteur" on public.records for select to authenticated using (public.can_see(type, sector, created_by));
 create policy "historique pour les responsables" on public.record_history for select to authenticated
   using ((select public.my_role()) in ('superviseur', 'admin') and exists (select 1 from public.records r where r.id = record_id));
@@ -197,10 +197,57 @@ begin
 end
 $$;
 
+-- Chaque compte créé dans Authentication reçoit un profil inactif, qu'un administrateur active ensuite.
+create function public.new_profile() returns trigger
+language plpgsql security definer set search_path = '' as
+$$
+begin
+  insert into public.profiles (id, name, active)
+  values (new.id, coalesce(nullif(new.raw_user_meta_data ->> 'name', ''), split_part(new.email, '@', 1), 'Sans nom'), false);
+  return new;
+end
+$$;
+create trigger new_profile after insert on auth.users for each row execute function public.new_profile();
+
+create function public.save_profile(p_id uuid, p_name text, p_role text, p_sectors text[], p_active boolean) returns void
+language plpgsql security definer set search_path = '' as
+$$
+begin
+  if public.my_role() is distinct from 'admin' then
+    raise exception 'Réservé aux administrateurs.' using errcode = '42501';
+  end if;
+  if p_id = auth.uid() and (p_role <> 'admin' or not p_active) then
+    raise exception 'Vous ne pouvez pas retirer vos propres droits.';
+  end if;
+  if coalesce(trim(p_name), '') = '' then
+    raise exception 'Le nom est obligatoire.';
+  end if;
+  if exists (select 1 from unnest(p_sectors) s where s not in (select name from public.sectors)) then
+    raise exception 'Un des secteurs n''existe pas.';
+  end if;
+  update public.profiles set name = trim(p_name), role = p_role, sectors = p_sectors, active = p_active where id = p_id;
+  if not found then raise exception 'Ce compte n''existe pas.'; end if;
+end
+$$;
+
+create function public.add_sector(p_name text) returns void
+language plpgsql security definer set search_path = '' as
+$$
+begin
+  if public.my_role() is distinct from 'admin' then
+    raise exception 'Réservé aux administrateurs.' using errcode = '42501';
+  end if;
+  if coalesce(trim(p_name), '') = '' then raise exception 'Le nom est obligatoire.'; end if;
+  if exists (select 1 from public.sectors where lower(name) = lower(trim(p_name))) then raise exception 'Ce secteur existe déjà.'; end if;
+  insert into public.sectors values (trim(p_name));
+end
+$$;
+
 revoke all on public.sectors, public.profiles, public.records, public.record_history from anon, authenticated;
 grant select on public.sectors, public.profiles, public.records, public.record_history to authenticated;
-revoke execute on function public.push_record, public.my_role, public.can_access, public.can_see from public, anon;
-grant execute on function public.push_record, public.my_role, public.can_access, public.can_see to authenticated;
+revoke execute on function public.new_profile from public, anon, authenticated;
+revoke execute on function public.save_profile, public.add_sector, public.push_record, public.my_role, public.can_access, public.can_see from public, anon;
+grant execute on function public.save_profile, public.add_sector, public.push_record, public.my_role, public.can_access, public.can_see to authenticated;
 
 -- Photos : espace privé, un dossier par fiche.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

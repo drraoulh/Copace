@@ -16,6 +16,8 @@ function cell(v: unknown) {
 }
 
 /** Tableau au format français (point-virgule, virgule décimale), lisible directement dans Excel. */
+export const toCsv = (rows: unknown[][]) => '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+
 export function lotCsv(lines: LotLine[]) {
   const head = ['Lot', 'Reçu', 'Date', 'Producteur', 'Secteur', 'Village', 'Parcelle', 'Surface (ha)', 'Contour GPS', 'Latitude', 'Longitude', 'État du cacao', 'Poids net (kg)', 'Prix (FCFA/kg)', 'Prime (FCFA/kg)', 'Total (FCFA)'];
   const rows = lines.map(({ lot, purchase: p, producer, plot }) => {
@@ -23,7 +25,7 @@ export function lotCsv(lines: LotLine[]) {
     return [lot, p.recu, isoToFr(p.date), producer.nom, producer.secteur, producer.village, plot.nom, surface(plot), plot.contour ? 'Oui' : 'Non',
       gps && round(gps.lat), gps && round(gps.lng), p.etat, net(p), p.prix, p.prime ?? 0, Math.round(net(p) * (Number(p.prix ?? 0) + Number(p.prime ?? 0)))];
   });
-  return '\ufeff' + [head, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+  return toCsv([head, ...rows]);
 }
 
 /** Une forme par parcelle, avec le poids total acheté. Coordonnées WGS84 : longitude puis latitude. */

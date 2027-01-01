@@ -1,12 +1,15 @@
 \set ON_ERROR_STOP on
 insert into sectors values ('Ndzana'), ('Soa');
-insert into auth.users select ('00000000-0000-0000-0000-00000000000' || i)::uuid from generate_series(1, 5) i;
+insert into auth.users (id, email) select ('00000000-0000-0000-0000-00000000000' || i)::uuid, 'u' || i || '@x' from generate_series(1, 6) i;
+do $$ begin assert (select count(*) from profiles where not active and name like 'u_') = 6, 'profils automatiques'; end $$;
+delete from profiles;
 insert into profiles values
   ('00000000-0000-0000-0000-000000000001', 'Agent N', 'agent', '{Ndzana}', true),
   ('00000000-0000-0000-0000-000000000002', 'Agent S', 'agent', '{Soa}', true),
   ('00000000-0000-0000-0000-000000000003', 'Sup N', 'superviseur', '{Ndzana}', true),
   ('00000000-0000-0000-0000-000000000004', 'Parti', 'agent', '{Ndzana}', false),
-  ('00000000-0000-0000-0000-000000000005', 'Collègue N', 'agent', '{Ndzana}', true);
+  ('00000000-0000-0000-0000-000000000005', 'Collègue N', 'agent', '{Ndzana}', true),
+  ('00000000-0000-0000-0000-000000000006', 'Admin', 'admin', '{}', true);
 
 create function pg_temp.eq(what text, got anyelement, want anyelement) returns void language plpgsql as
 $$ begin if got is distinct from want then raise exception 'ECHEC % : % au lieu de %', what, got, want; end if; raise notice 'ok %', what; end $$;
@@ -66,5 +69,16 @@ select pg_temp.eq('superviseur voit le suivi', (select count(*) from records whe
 set test.uid = '00000000-0000-0000-0000-000000000004';
 select pg_temp.eq('compte désactivé ne voit rien', (select count(*) from records), 0::bigint);
 select pg_temp.fails('ni écrire', $$select push_record(gen_random_uuid(),'lot',null,'{}',0,false)$$, 'actif');
+set test.uid = '00000000-0000-0000-0000-000000000003';
+select pg_temp.fails('superviseur ne gère pas l''équipe', $$select save_profile('00000000-0000-0000-0000-000000000003','S','admin','{}',true)$$, 'administrateurs');
+select pg_temp.fails('ni les secteurs', $$select add_sector('X')$$, 'administrateurs');
+set test.uid = '00000000-0000-0000-0000-000000000006';
+select pg_temp.eq('admin voit tous les secteurs', (select count(*) from records where type = 'producer'), 1::bigint);
+select add_sector(' Obala ');
+select save_profile('00000000-0000-0000-0000-000000000004', 'Revenu', 'agent', '{Obala}', true);
+select pg_temp.eq('compte réactivé', (select sectors[1] from profiles where name = 'Revenu'), 'Obala');
+select pg_temp.fails('admin garde ses droits', $$select save_profile('00000000-0000-0000-0000-000000000006','A','agent','{}',true)$$, 'propres droits');
+select pg_temp.fails('secteur inconnu', $$select save_profile('00000000-0000-0000-0000-000000000004','A','agent','{Zzz}',true)$$, 'secteurs');
+select pg_temp.fails('secteur en double', $$select add_sector('obala')$$, 'existe déjà');
 set role anon;
 select pg_temp.fails('visiteur', 'select * from records', 'permission denied');

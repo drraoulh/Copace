@@ -3,6 +3,7 @@
 Application de terrain de COOPACE COOP-CA : producteurs, parcelles, achats de cacao, lots, formations et suivi des enfants, avec ou sans réseau.
 
 - `mobile/` : application iOS et Android (React Native, Expo).
+- `admin/` : site web des superviseurs et administrateurs (React). Il réutilise les formulaires et calculs de `mobile/src`.
 - `supabase/` : base de données, droits d'accès et tests.
 
 ## Lancer l'application
@@ -18,12 +19,25 @@ npm run demo        # crée dist/COOPACE-demo.html, une démo en un seul fichier
 
 Dans Expo Go, la base du téléphone n'est pas chiffrée : n'y mettez pas de vraies données. Le chiffrement (SQLCipher) est actif dans les versions compilées avec `npx eas-cli@latest build`.
 
+## Lancer le site de gestion
+
+```bash
+(cd mobile && npm install)
+cd admin
+npm install
+npm run dev         # http://localhost:5173
+npm run build       # site à héberger, dans admin/dist
+npm run demo        # démo en un seul fichier : admin/dist/index.html
+```
+
+Les fiches restent en mémoire : rien n'est enregistré sur l'ordinateur. La carte utilise OpenStreetMap.
+
 ## Installer le serveur
 
 1. Créer un projet Supabase et appliquer `supabase/migrations/`.
 2. Désactiver l'inscription libre dans Authentication.
-3. Ajouter les secteurs dans `sectors`, créer les comptes dans Authentication, puis une ligne par agent dans `profiles` (`role` : `agent`, `superviseur` ou `admin`).
-4. Copier `mobile/.env.example` en `mobile/.env.local` et y mettre l'adresse et la clé publique.
+3. Créer le premier compte dans Authentication, puis le nommer administrateur dans l'éditeur SQL : `update profiles set role = 'admin', active = true where id = '<identifiant du compte>';`. Ensuite, tout se fait dans la page Équipe du site : secteurs, rôles et activation des comptes.
+4. Copier `mobile/.env.example` en `mobile/.env.local` et y mettre l'adresse et la clé publique. Faire de même avec `admin/.env.example`.
 
 ## Règles importantes
 
