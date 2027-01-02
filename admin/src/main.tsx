@@ -63,6 +63,7 @@ function App() {
   const [open, setOpen] = useState<string | null>(null);
   const [pass, setPass] = useState(false);
   useEffect(() => { void resume(); }, []);
+  useEffect(() => { scrollTo(0, 0); }, [hash]);
   if (!app.me) return <Login />;
   const pages = Object.entries(PAGES).filter(([, p]) => !p.admin || app.me!.role === 'admin');
   const page = pages.find(([k]) => k === hash)?.[1] ?? PAGES[''];
