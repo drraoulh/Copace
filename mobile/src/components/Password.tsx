@@ -3,7 +3,7 @@ import { TextInput } from 'react-native';
 import { changePassword } from '../data/supabase';
 import { Button, Notice, T } from '../ui/kit';
 import { C } from '../ui/theme';
-import { inputStyle } from './Field';
+import { inputStyle } from './Chips';
 
 export function Password({ email }: { email: string }) {
   const [open, setOpen] = useState(false);

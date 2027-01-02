@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { TextInput } from 'react-native';
-import { inputStyle } from '../components/Field';
+import { inputStyle } from '../components/Chips';
 import { Page } from '../components/Page';
 import { isoToFr, norm, plural } from '../core/format';
 import { createNew, nameOf, openRecord } from '../data/links';

@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
-import { inputStyle } from '../components/Field';
+import { inputStyle } from '../components/Chips';
 import { Page } from '../components/Page';
 import { norm } from '../core/format';
 import { readBagCode } from '../core/labels';

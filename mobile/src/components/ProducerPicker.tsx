@@ -6,7 +6,7 @@ import { useRepo } from '../data/session';
 import { nameOf } from '../data/links';
 import { Empty, Row, StatusTag } from '../ui/kit';
 import { C } from '../ui/theme';
-import { inputStyle } from './Field';
+import { inputStyle } from './Chips';
 
 const FILTERS = [['tous', 'Tous'], ['sansParcelle', 'Sans parcelle'], ['sansContour', 'Sans contour']] as const;
 

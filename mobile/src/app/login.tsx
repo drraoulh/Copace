@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../data/supabase';
 import { useSession } from '../data/session';
 import { Button, Notice, T } from '../ui/kit';
-import { inputStyle } from '../components/Field';
+import { inputStyle } from '../components/Chips';
 import { C } from '../ui/theme';
 
 export default function Login() {

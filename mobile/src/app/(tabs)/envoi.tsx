@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
-import { inputStyle } from '../../components/Field';
+import { inputStyle } from '../../components/Chips';
 import { Password } from '../../components/Password';
 import { Page } from '../../components/Page';
 import { plural } from '../../core/format';

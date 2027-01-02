@@ -11,6 +11,8 @@ import { optionsOf, type Ctx, type Field, type Option } from '../forms/engine';
 import { Button, Icon, T } from '../ui/kit';
 import { confirm } from '../ui/confirm';
 import { C } from '../ui/theme';
+import { Chips, inputStyle } from './Chips';
+import { CoordForm, showPoint, TypedContour } from './Coords';
 import { Photo } from './Photo';
 import { Shape } from './Shape';
 import { SignaturePad, SignatureView } from './Signature';
@@ -43,22 +45,6 @@ function DateInput({ field, values, set }: Inner) {
   const [raw, setRaw] = useTyped(values[field.key], (v) => isoToFr(v) || String(v ?? ''), read);
   return <TextInput style={inputStyle} accessibilityLabel={field.label} keyboardType="number-pad" placeholder="JJ/MM/AAAA" placeholderTextColor={C.muted} maxLength={10} value={raw}
     onChangeText={(s) => { const m = maskDate(s); setRaw(m); set(read(m)); }} />;
-}
-
-function Chips({ options, isOn, onPress, multi }: { options: Option[]; isOn: (v: string) => boolean; onPress: (v: string) => void; multi?: boolean }) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {options.map((o) => {
-        const on = isOn(o.value);
-        return (
-          <Pressable key={o.value} onPress={() => onPress(o.value)} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={o.label} accessibilityState={{ checked: on }} aria-checked={on} style={[s.chip, on && s.chipOn]}>
-            {on && <Icon name="checkmark" size={18} color={C.white} />}
-            <T style={[{ flexShrink: 1 }, on && { color: C.white, fontWeight: '600' }]}>{o.label}</T>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
 }
 
 const toggle = (on: string[], v: string) => (on.includes(v) ? on.filter((x) => x !== v) : [...on, v]);
@@ -140,6 +126,7 @@ function PhotoInput({ field, values, set }: Inner) {
 function GpsInput({ field, values, set }: Inner) {
   const value = values[field.key] as GpsValue | undefined;
   const [busy, setBusy] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [error, setError] = useState('');
   const locate = async () => {
     setBusy(true);
@@ -155,8 +142,14 @@ function GpsInput({ field, values, set }: Inner) {
   };
   return (
     <View style={{ gap: 8 }}>
-      {value && <T>{value.lat.toFixed(6)}, {value.lng.toFixed(6)}{value.acc != null ? ` (à ${Math.round(value.acc)} m près)` : ''}{value.alt != null ? `, altitude ${Math.round(value.alt)} m` : ''}</T>}
-      <Button kind="secondary" icon="locate-outline" title={value ? 'Relever à nouveau' : 'Relever ma position'} busy={busy} onPress={() => void locate()} />
+      {value && <T>{showPoint(value)}{value.source === 'saisie' ? ' (tapé depuis un GPS)' : value.acc != null ? ` (téléphone, à ${Math.round(value.acc)} m près)` : ''}{value.alt != null ? `, altitude ${Math.round(value.alt)} m` : ''}</T>}
+      {typing
+        ? <CoordForm start={value?.source === 'saisie' ? value : undefined} title="Valider la position" onCancel={() => setTyping(false)}
+            onDone={(p) => { set({ ...p, source: 'saisie', at: new Date().toISOString() } satisfies GpsValue); setTyping(false); }} />
+        : <>
+            <Button kind="secondary" icon="keypad-outline" title={value ? 'Changer les coordonnées' : 'Taper les coordonnées'} disabled={busy} onPress={() => { setError(''); setTyping(true); }} />
+            <Button kind="plain" icon="locate-outline" title="Pas de GPS ? Utiliser le téléphone" busy={busy} onPress={() => void locate()} />
+          </>}
       {!!error && <T style={{ color: C.red }}>{error}</T>}
     </View>
   );
@@ -164,16 +157,20 @@ function GpsInput({ field, values, set }: Inner) {
 
 function PolygonInput({ field, values, set }: Inner) {
   const value = values[field.key] as PolygonValue | undefined;
-  const [open, setOpen] = useState(false);
-  const start = async () => {
-    if (!value || (await confirm('Refaire le tracé ?', 'Le contour actuel sera remplacé quand vous aurez terminé.', 'Refaire'))) setOpen(true);
+  const [open, setOpen] = useState<'typed' | 'phone' | null>(null);
+  const typed = value?.method === 'saisie' ? value.points : [];
+  const start = async (how: 'typed' | 'phone') => {
+    if (!value || (how === 'typed' && typed.length) || (await confirm('Refaire le contour ?', 'Le contour actuel sera remplacé quand vous aurez terminé.', 'Refaire'))) setOpen(how);
   };
+  const done = (v: PolygonValue) => { set(v); setOpen(null); };
   return (
     <View style={{ gap: 8 }}>
       {value && <Shape points={value.points} />}
-      {value && <T kind="strong">{ha(value.areaHa)}, {value.perimeterM} m de tour</T>}
-      <Button kind="secondary" icon="walk-outline" title={value ? 'Refaire le tracé' : 'Tracer le contour'} onPress={() => void start()} />
-      <Tracer visible={open} onClose={() => setOpen(false)} onDone={(v) => { set(v); setOpen(false); }} />
+      {value && <T kind="strong">{ha(value.areaHa)}, {value.perimeterM} m de tour{value.method === 'saisie' ? ' (tapé depuis un GPS)' : ' (téléphone)'}</T>}
+      <Button kind="secondary" icon="keypad-outline" title={typed.length ? 'Modifier les points' : 'Taper les points du contour'} onPress={() => void start('typed')} />
+      <Button kind="plain" icon="walk-outline" title="Pas de GPS ? Marcher autour" onPress={() => void start('phone')} />
+      <TypedContour visible={open === 'typed'} start={typed} onClose={() => setOpen(null)} onDone={done} />
+      <Tracer visible={open === 'phone'} onClose={() => setOpen(null)} onDone={done} />
     </View>
   );
 }
@@ -226,10 +223,6 @@ export function FieldView(p: Props) {
 }
 
 const s = StyleSheet.create({
-  input: { minHeight: 50, borderWidth: 1.5, borderColor: C.line, borderRadius: 10, backgroundColor: C.white, paddingHorizontal: 14, fontSize: 16, color: C.ink },
   select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   option: { minHeight: 54, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  chip: { minHeight: 46, maxWidth: '100%', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.white, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  chipOn: { backgroundColor: C.green, borderColor: C.green },
 });
-export const inputStyle = s.input;

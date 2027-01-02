@@ -1,7 +1,7 @@
 import { inStock, netKg, owed, payFcfa, plotArea, plotLimit, soldOn, totalFcfa, yearlyKg } from '../core/calc';
 import { ANSWERS, asked, CRITERIA, currentDecision, inspectionResult, withoutFix } from '../core/criteria';
 import { ageFrom, fcfa, ha, isoToFr, kg, norm, num, todayIso } from '../core/format';
-import { overlapRatio, polygonProblem } from '../core/geo';
+import { distanceM, overlapRatio, polygonProblem } from '../core/geo';
 import type { LatLng, PolygonValue, RecordType, Values } from '../core/types';
 import { DEPARTMENTS } from './cameroon';
 import { opts, type Ctx, type Field, type Form, type Issue } from './engine';
@@ -123,7 +123,7 @@ const plot: Form = {
         { key: 'produit', label: 'Production principale', type: 'select', required: true, options: CULTURES },
         { key: 'dateCollecte', label: 'Date de collecte', type: 'date', required: true },
         { key: 'gps', label: 'Position GPS', type: 'gps', required: true },
-        { key: 'contour', label: 'Contour de la parcelle', type: 'polygon', help: 'Marchez autour du champ, ou posez un point à chaque coin.' },
+        { key: 'contour', label: 'Contour de la parcelle', type: 'polygon', help: 'Relevez un point à chaque coin avec le GPS, puis tapez-les ici dans l’ordre.' },
         { key: 'surfaceDeclaree', label: 'Superficie déclarée', type: 'number', unit: 'ha', min: 0.01, max: 1000 },
         { key: 'ecart', label: 'Déclarée / mesurée', type: 'computed', compute: (v) => {
           const c = v.contour as PolygonValue | undefined;
@@ -187,6 +187,9 @@ const plot: Form = {
     if (!contour) return [n(v.surfaceDeclaree) > 4
       ? "Cette parcelle fait plus de 4 ha. Pour vendre en Europe, son contour complet est demandé : un simple point GPS ne suffit pas."
       : "Le contour n'est pas tracé. La parcelle sera enregistrée avec un simple point GPS."];
+    const gps = v.gps as LatLng | undefined;
+    const away = gps ? Math.min(...contour.points.map((p) => distanceM(p, gps))) : 0;
+    if (away > 1000) out.push(`La position GPS est à ${num(away / 1000, 1)} km du contour. Vérifiez les coordonnées.`);
     for (const p of ctx.list('plot')) {
       const other = (p.data?.contour as PolygonValue | undefined)?.points;
       if (p.id === ctx.id || !other) continue;

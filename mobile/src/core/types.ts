@@ -36,12 +36,13 @@ export type Role = 'agent' | 'superviseur' | 'admin';
 export type Profile = { id: string; name: string; role: Role; sectors: string[]; demo: boolean };
 
 export type LatLng = { lat: number; lng: number; acc?: number | null };
-export type GpsValue = LatLng & { alt?: number | null; at: string };
+export type GpsValue = LatLng & { alt?: number | null; at: string; source?: 'saisie' };
 export type PolygonValue = {
   points: LatLng[];
   areaHa: number;
   perimeterM: number;
-  method: 'marche' | 'points';
+  /** « saisie » : points tapés depuis un GPS de terrain. Sinon, GPS du téléphone. */
+  method: 'marche' | 'points' | 'saisie';
   at: string;
 };
 export type PhotoValue = { file: string; remotePath?: string };

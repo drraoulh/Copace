@@ -30,8 +30,8 @@ function text(f: Field, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
   if (f.type === 'date') return isoToFr(v);
   if (f.type === 'number') return num(Number(v)) + (f.unit ? ` ${f.unit}` : '');
-  if (f.type === 'gps') { const g = v as GpsValue; return `${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}`; }
-  if (f.type === 'polygon') return ha((v as PolygonValue).areaHa);
+  if (f.type === 'gps') { const g = v as GpsValue; return `${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}${g.source === 'saisie' ? ' (GPS de terrain)' : ' (téléphone)'}`; }
+  if (f.type === 'polygon') return `${ha((v as PolygonValue).areaHa)} (${(v as PolygonValue).method === 'saisie' ? 'GPS de terrain' : 'téléphone'})`;
   if (f.type === 'photo' || f.type === 'signature') return 'enregistrée';
   if (f.key === 'point') return criterion(v)?.label ?? s(v);
   return (Array.isArray(v) ? v : [v]).map((x) => { const r = get(x); return r ? nameOf(r) : s(x); }).join(', ');
